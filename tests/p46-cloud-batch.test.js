@@ -36,7 +36,9 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
         local.push({
           id: 'local_' + i, ledgerId: ledgerId, type: 'expense', amount: 100 + i,
           categoryId: null, accountId: accountId, date: '2026-12-06',
-          note: '本地' + i, createdAt: now, updatedAt: now
+          note: '本地' + i, createdAt: now, updatedAt: now,
+          // 第一笔带凭证图片：图片是 Blob，不能进 JSON 同步
+          photo: i === 0 ? new Blob(['fake-image'], { type: 'image/jpeg' }) : null
         });
       }
       await App.db.bulkPut({ transactions: local });
@@ -103,6 +105,8 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
         remoteInState: state.transactions.filter(t => /^remote_/.test(t.id)).length,
         localInState: state.transactions.filter(t => /^local_/.test(t.id)).length,
         pushedTxIds: txIds.size,
+        photoStripped: !('photo' in (log.find(r => r.recordId === 'local_0') || { data: {} }).data),
+        localPhotoKept: !!state.transactions.find(t => t.id === 'local_0').photo,
         ledgers: state.ledgers.length
       };
     });
@@ -122,6 +126,8 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     // 3) 不丢记录，自己的推送不回灌成重复
     assert.strictEqual(out.pushedTxIds, 700, '云端应有 450 本地 + 250 远端共 700 条流水，实际 ' + out.pushedTxIds);
     assert.strictEqual(out.ledgers, 1, '不应多出账本');
+    assert.strictEqual(out.photoStripped, true, '凭证图片不应随 JSON 上传（Blob 会变成空对象）');
+    assert.strictEqual(out.localPhotoKept, true, '本机的凭证图片应保留');
 
     // 4) 游标追平、队列清空、再同步是空操作
     assert.strictEqual(out.lastSeq, out.seq, '游标应追平云端最新 seq');

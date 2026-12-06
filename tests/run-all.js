@@ -48,7 +48,8 @@ const tests = [
   'p43-tx-label.test.js',
   'p44-account-ui.test.js',
   'p45-cloud-functions.test.js',
-  'p46-cloud-batch.test.js'
+  'p46-cloud-batch.test.js',
+  'p47-legal.test.js'
 ];
 
 let failed = 0;

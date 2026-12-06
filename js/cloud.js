@@ -116,6 +116,18 @@
         return Promise.resolve({ ok: true, accountId: acc.id, phone: newPhone });
       },
 
+      deleteAccount: function (token, password) {
+        var list = accounts();
+        var phone = null;
+        Object.keys(list).forEach(function (p) { if (list[p].id === token) phone = p; });
+        if (!phone) return Promise.reject(new Error('账号不存在'));
+        if (list[phone].password !== password) return Promise.reject(new Error('密码不对，无法注销'));
+        delete list[phone];
+        write('accounts', list);
+        write('data:' + token, { records: {}, seq: 0 });
+        return Promise.resolve({ ok: true });
+      },
+
       push: function (token, changes) {
         var d = dataOf(token);
         var assigned = [];
@@ -173,6 +185,7 @@
       login: function (phone, password) { return call('login', { phone: phone, password: password }); },
       requestCode: function (phone, purpose) { return call('requestCode', { phone: phone, purpose: purpose }); },
       bindPhone: function (token, newPhone, code) { return call('bindPhone', { token: token, phone: newPhone, code: code }); },
+      deleteAccount: function (token, password) { return call('deleteAccount', { token: token, password: password }); },
       push: function (token, changes) { return call('push', { token: token, changes: changes }); },
       pull: function (token, since) { return call('pull', { token: token, since: since }); }
     };
@@ -242,6 +255,23 @@
     });
   }
 
+  // 注销：云端删账号，本机也清空，不给「以为删了其实还在」留余地
+  function deleteAccount(password) {
+    return Promise.resolve().then(function () {
+      var s = loadSession();
+      if (!s) throw new Error('请先登录');
+      if (!password) throw new Error('请输入密码确认注销');
+      return currentAdapter().deleteAccount(s.token, String(password));
+    }).then(function () {
+      return App.db.clearAll();
+    }).then(function () {
+      saveSession(null);
+      return App.store.load();
+    }).then(function () {
+      return { ok: true };
+    });
+  }
+
   /* ---------------- 同步 ---------------- */
 
   // 首次登录时把本地全部数据当作一次「全量推送」，不用重写备份格式
@@ -307,9 +337,20 @@
     return out;
   }
 
+  // 凭证图片是 Blob，JSON 序列化会变成 {}，而且图片本来就不走同步主链路：
+  // 上传前把 photo 去掉，避免另一端收到一条「有凭证但打不开」的脏数据
+  function forCloud(change) {
+    if (!change || !change.data) return change;
+    var photo = change.data.photo;
+    if (!photo || typeof photo === 'string') return change;
+    var data = Object.assign({}, change.data);
+    delete data.photo;
+    return Object.assign({}, change, { data: data });
+  }
+
   function pushAll(a, token, changes) {
     var assigned = [];
-    return chunk(changes, PUSH_BATCH).reduce(function (p, part) {
+    return chunk(changes.map(forCloud), PUSH_BATCH).reduce(function (p, part) {
       return p.then(function () { return a.push(token, part); }).then(function (r) {
         assigned = assigned.concat((r && r.assigned) || []);
       });
@@ -390,7 +431,7 @@
   // 退出登录时不清本地数据：账本仍然属于这台设备，只是不再往云端推
   App.cloud = {
     loadSession, status, maskPhone,
-    register, login, logout, requestCode, bindPhone,
+    register, login, logout, requestCode, bindPhone, deleteAccount,
     syncNow, snapshotChanges,
     useAdapter, adapter: currentAdapter,
     _reset: function () { saveSession(null); if (adapter && adapter._reset) adapter._reset(); adapter = null; }
