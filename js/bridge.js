@@ -7,6 +7,8 @@
   //   ocrImage(base64) -> string | { text }
   //   saveFile(name, base64) -> boolean（可选，备份可直接写文件）
   // 浏览器里这些能力不存在，模块会走降级路径。
+  var paymentListeners = [];
+
   function nativeApi() {
     return window.NativeLedger || null;
   }
@@ -14,6 +16,16 @@
   function isNative() {
     return !!nativeApi();
   }
+
+  // 原生层收到通知后调用 window.__nativePayment('通知原文')；
+  // 这样 Java/Kotlin 的 JavascriptInterface 不需要理解 JS 函数。
+  window.__nativePayment = function (raw) {
+    var text = typeof raw === 'string' ? raw : (raw && (raw.text || raw.raw)) || '';
+    if (!text) return;
+    paymentListeners.forEach(function (cb) {
+      try { cb(text); } catch (e) { }
+    });
+  };
 
   function requestNotificationPermission() {
     var api = nativeApi();
@@ -33,9 +45,35 @@
   }
 
   function onPaymentNotification(cb) {
+    if (typeof cb !== 'function') return false;
+    paymentListeners.push(cb);
     var api = nativeApi();
     if (!api || typeof api.onPaymentNotification !== 'function') return false;
-    try { api.onPaymentNotification(cb); return true; } catch (e) { return false; }
+    // 兼容两种原生实现：直接接收函数（测试/JS 桥）或接收回调名（Android JavascriptInterface）
+    try { api.onPaymentNotification(cb); return true; } catch (e) {
+      try { api.onPaymentNotification('__nativePayment'); return true; } catch (e2) { return false; }
+    }
+  }
+
+  function blobToBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || '').split(',')[1] || ''); };
+      reader.onerror = function () { reject(new Error('读取文件失败')); };
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  // APK 原生保存文件：name + base64，由原生层弹系统文件选择器/写入下载目录
+  function saveFile(name, blob) {
+    var api = nativeApi();
+    if (!api || typeof api.saveFile !== 'function') return Promise.reject(new Error('native-save-unavailable'));
+    return blobToBase64(blob).then(function (base64) {
+      return Promise.resolve(api.saveFile(name, base64)).then(function (ok) {
+        if (ok === false) throw new Error('保存被取消');
+        return { saved: true, name: name };
+      });
+    });
   }
 
   function ocrImage(blob) {
@@ -57,5 +95,5 @@
     });
   }
 
-  App.bridge = { isNative, requestNotificationPermission, onPaymentNotification, ocrImage, nativeApi };
+  App.bridge = { isNative, requestNotificationPermission, onPaymentNotification, ocrImage, saveFile, blobToBase64, nativeApi };
 })(window.App = window.App || {});

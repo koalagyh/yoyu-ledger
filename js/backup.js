@@ -92,6 +92,16 @@
     var name = '账本备份-' + App.util.dateStr() + '.json';
     var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
 
+    // APK 套壳：优先交给原生层保存，能直接落到用户选的文件夹
+    if (App.bridge && App.bridge.isNative() && App.bridge.saveFile) {
+      return App.bridge.saveFile(name, blob).then(function (r) {
+        return markBackup().then(function () { showExported(name, (r && r.name) || name); });
+      }).catch(function (err) {
+        if (err && /取消/.test(err.message)) return;
+        showSaveFallback(payload, blob, name, err);
+      });
+    }
+
     if (pickerEnabled && typeof window.showSaveFilePicker === 'function') {
       var picked;
       try {

@@ -39,7 +39,8 @@ const tests = [
   'p34-autobook.test.js',
   'p35-budget.test.js',
   'p36-ai.test.js',
-  'p37-ocr.test.js'
+  'p37-ocr.test.js',
+  'p38-native-bridge.test.js'
 ];
 
 let failed = 0;
