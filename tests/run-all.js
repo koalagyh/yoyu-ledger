@@ -41,7 +41,8 @@ const tests = [
   'p36-ai.test.js',
   'p37-ocr.test.js',
   'p38-native-bridge.test.js',
-  'p39-android-shell.test.js'
+  'p39-android-shell.test.js',
+  'p40-autobook-card.test.js'
 ];
 
 let failed = 0;

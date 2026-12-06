@@ -36,6 +36,7 @@
       group.forEach(function (a) {
         var sub = a.currency + (a.currency !== 'CNY' ? ' ≈ ' + App.util.fmtMoney(a.balance * App.store.rateOf(a.currency)) : '');
         if (a.type === 'liability') sub = '欠款 · ' + sub;
+        if (a.cardTail) sub = sub + ' · 尾号 ' + a.cardTail;
         var tag = '';
         if (App.store.getVisibleLedgerIds().length > 1) {
           var lg = App.store.getState().ledgers.find(function (x) { return x.id === a.ledgerId; });
@@ -110,6 +111,9 @@
           return '<option' + (account && account.currency === r.currency ? ' selected' : '') + '>' + App.util.escapeHtml(r.currency) + '</option>';
         }).join('') +
       '</select></label>' +
+      '<label class="field"><span>卡号后四位（可选，自动记账用来认卡）</span>' +
+        '<input id="a-tail" maxlength="4" inputmode="numeric" placeholder="例如 0001" value="' +
+        (account && account.cardTail ? App.util.escapeHtml(String(account.cardTail)) : '') + '"></label>' +
       '<label class="field"><span id="a-bal-label">' + (isLoan ? '未结清借款（由流水自动计算）' : (curType === 'liability' ? '当前欠款（元，填正数）' : '当前余额（元）')) + '</span>' +
         '<input id="a-bal" type="number" step="0.01" value="' + balValue + '"' +
         (isLoan ? ' readonly title="借款账户余额由未结清借款流水自动计算"' : '') + '></label>' +
@@ -139,6 +143,7 @@
           // 借款账户余额是未结清流水的镜像，不让手工改坏
           var cents = isLoan ? account.balance : App.util.toCents(body.querySelector('#a-bal').value);
           if (type === 'liability') cents = -Math.abs(cents);
+          var tail = (body.querySelector('#a-tail').value || '').replace(/\D/g, '').slice(-4);
           var data = {
             id: account ? account.id : App.util.uid(),
             ledgerId: account ? account.ledgerId : App.store.getVisibleLedgerIds()[0],
@@ -146,6 +151,7 @@
             type: type,
             currency: body.querySelector('#a-cur').value,
             balance: cents,
+            cardTail: tail || null,
             sort: account ? account.sort : 99,
             archived: false,
             createdAt: account ? account.createdAt : Date.now()

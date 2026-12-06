@@ -140,6 +140,9 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .auto-draft { border-color: #bfdbfe; background: #f8fbff; }
 .auto-draft .field { margin-bottom: 8px; }
 .auto-draft .rec-tools { margin: 8px 0 0; }
+.match-line { margin-top: 6px; font-size: 11px; line-height: 1.5; color: #1d4ed8; background: #eff6ff; border: 1px solid #dbeafe; border-radius: 6px; padding: 4px 8px; }
+.auto-recent { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.auto-recent:last-child { border-bottom: 0; }
 .budget-card { border-color: #dbeafe; }
 .budget-bar { height: 6px; background: var(--bg); border-radius: 999px; overflow: hidden; margin-top: 8px; }
 .budget-bar.big { height: 8px; }
