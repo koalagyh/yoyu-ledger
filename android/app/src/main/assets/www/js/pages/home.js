@@ -212,7 +212,12 @@
       var dx = e.clientX - press.x;
       var dy = e.clientY - press.y;
       if (!press.horiz) {
-        // 先判断方向：竖着划是滚动页面，不能误判成左滑
+        // 竖着划是滚动页面：取消长按计时，也不能误判成左滑
+        if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
+          clearTimeout(press.timer);
+          press = null;
+          return;
+        }
         if (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(dy)) return;
         press.horiz = true;
         clearTimeout(press.timer);

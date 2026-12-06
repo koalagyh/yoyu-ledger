@@ -9,12 +9,12 @@ async function launch() {
   return chromium.launch({ executablePath: CHROME, headless: true, args: ['--allow-file-access-from-files'] });
 }
 
-async function launchPersistent(userDataDir) {
-  return chromium.launchPersistentContext(userDataDir, {
+async function launchPersistent(userDataDir, options) {
+  return chromium.launchPersistentContext(userDataDir, Object.assign({
     executablePath: CHROME,
     headless: true,
     args: ['--allow-file-access-from-files']
-  });
+  }, options || {}));
 }
 
 function makeProfile(name) {

@@ -1,0 +1,3 @@
+#!/bin/sh
+# 提交前拦截真实账单、截图与个人信息。启用：git config core.hooksPath .githooks
+node scripts/check-privacy.js --staged || exit 1

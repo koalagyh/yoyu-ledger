@@ -6,7 +6,8 @@
   "main": "index.html",
   "scripts": {
     "test": "node tests/run-all.js",
-    "spike": "node tests/p0-spike.test.js"
+    "spike": "node tests/p0-spike.test.js",
+    "privacy:check": "node scripts/check-privacy.js"
   },
   "keywords": [
     "ledger",

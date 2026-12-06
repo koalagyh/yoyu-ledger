@@ -125,6 +125,51 @@ async function seedOne(page) {
     assert.strictEqual(after.exists, false, '确认后应真的删除');
     assert.strictEqual(after.rows, 0, '列表里不应再有这一行');
 
+    // 6) 触屏：用 CDP 派发真实 touch 事件，验证手机上左滑也能露出删除
+    const touchCtx = await launchPersistent(makeProfile('p52-touch'), {
+      viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true
+    });
+    try {
+      const touchPage = await touchCtx.newPage();
+      const touchErrors = [];
+      touchPage.on('pageerror', e => touchErrors.push(e.message));
+      await touchPage.goto(fileUrl('index.html'));
+      await touchPage.waitForFunction(() => window.__APP_READY__ === true);
+      await seedOne(touchPage);
+      await touchPage.waitForSelector('#day-detail .tx-row');
+
+      const tbox = await touchPage.locator('#day-detail .tx-row').first().boundingBox();
+      const client = await touchCtx.newCDPSession(touchPage);
+      const y = Math.round(tbox.y + tbox.height / 2);
+      const startX = Math.round(tbox.x + tbox.width - 30);
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchStart', touchPoints: [{ x: startX, y: y }]
+      });
+      for (let i = 1; i <= 10; i++) {
+        await client.send('Input.dispatchTouchEvent', {
+          type: 'touchMove', touchPoints: [{ x: startX - i * 12, y: y }]
+        });
+        await touchPage.waitForTimeout(16);
+      }
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await touchPage.waitForTimeout(250);
+
+      const touchSwipe = await touchPage.evaluate(() => {
+        const wrap = document.querySelector('.tx-swipe');
+        return {
+          open: wrap ? wrap.classList.contains('open') : false,
+          delVisible: !!document.querySelector('.tx-del'),
+          touchAction: wrap ? getComputedStyle(wrap).touchAction : ''
+        };
+      });
+      assert.strictEqual(touchSwipe.delVisible, true, '触屏每行也应有删除按钮');
+      assert.strictEqual(touchSwipe.open, true, '触屏左滑后应保持滑开：' + JSON.stringify(touchSwipe));
+      assert.ok(/pan-y/.test(touchSwipe.touchAction), '滑动容器应声明 touch-action: pan-y');
+      assert.deepStrictEqual(touchErrors, [], '触屏页面不应有 JS 报错：' + touchErrors.join(' | '));
+    } finally {
+      await touchCtx.close();
+    }
+
     assert.deepStrictEqual(errors, [], '页面不应有 JS 报错：' + errors.join(' | '));
     console.log('P52 流水长按与左滑删除：通过');
   } finally {

@@ -12,6 +12,25 @@ desktop.ini
 preview-*.png
 tmp-*.png
 
+# 个人账单、回单、截图、备份：默认全部不进仓库
+# 只放行 tests/fixtures 下经过脱敏的纯合成样本
+*.xlsx
+*.xls
+*.csv
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.bmp
+*.heic
+*.ofd
+账本备份*.json
+*backup*.json
+!tests/fixtures/*.xlsx
+!tests/fixtures/*.csv
+
 # Android 构建产物（源码进仓库，产物不进）
 android/.gradle/
 android/build/

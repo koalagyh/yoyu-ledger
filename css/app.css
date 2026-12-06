@@ -75,8 +75,11 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .tx-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
 .tx-row:last-child { border-bottom: 0; }
 /* 左滑删除：行在容器里平移，红色按钮垫在下面 */
-.tx-swipe { position: relative; overflow: hidden; }
-.tx-swipe .tx-row { position: relative; z-index: 1; background: var(--card); transition: transform .18s ease; border-bottom: 1px solid var(--border); }
+/* touch-action: pan-y 让浏览器只接管竖向滚动，横向滑动才会连续派发 pointermove；
+   不加这一行，手机上滑到一半就会被浏览器判成滚动并 pointercancel，删除按钮永远露不出来 */
+.tx-swipe { position: relative; overflow: hidden; touch-action: pan-y; }
+.tx-swipe .tx-row { position: relative; z-index: 1; background: var(--card); transition: transform .18s ease; border-bottom: 1px solid var(--border);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .tx-swipe:last-child .tx-row { border-bottom: 0; }
 .tx-swipe.open .tx-row { transform: translateX(-76px); }
 .tx-del { position: absolute; top: 0; right: 0; width: 76px; height: 100%; border: 0; background: var(--expense); color: #fff; font-size: 14px; cursor: pointer; }
@@ -136,6 +139,12 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .rule-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
 .rule-row:last-child { border-bottom: 0; }
 .rule-row > div { flex: 1; }
+/* 已导入的账单文件：文件名可能很长，必须能省略，否则删除按钮会被挤出屏幕 */
+.bill-file { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+.bill-file:last-child { border-bottom: 0; }
+.bill-file-main { flex: 1; min-width: 0; }
+.bill-file-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bill-file .link-btn { color: var(--expense); white-space: nowrap; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 11px; }
 .legend-item { display: inline-flex; align-items: center; gap: 4px; }
 .legend-item i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }

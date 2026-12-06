@@ -2,6 +2,29 @@
   'use strict';
   App.pages = App.pages || {};
 
+  // 已导入的账单文件：按文件整份列出，删掉哪份就撤回哪份导入的流水
+  function billImportList(state) {
+    var ids = App.store.getVisibleLedgerIds();
+    var list = (state.billImports || []).filter(function (b) {
+      return ids.indexOf(b.ledgerId) >= 0;
+    }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+    if (!list.length) return '<div class="tx-sub" style="margin-top:10px">还没有导入过账单文件。</div>';
+    return '<div class="bill-import-list" id="bill-imports" style="margin-top:12px">' +
+      '<div class="tx-sub" style="margin-bottom:2px">已导入的账单文件</div>' +
+      list.map(function (b) {
+        var when = b.createdAt ? new Date(b.createdAt).toLocaleDateString('zh-CN') : '';
+        var parts = [when, (b.count || 0) + ' 笔'];
+        if (b.expense) parts.push('支出 ' + App.util.fmtMoney(b.expense));
+        if (b.income) parts.push('收入 ' + App.util.fmtMoney(b.income));
+        return '<div class="bill-file" data-import="' + b.id + '">' +
+          '<div class="bill-file-main">' +
+            '<div class="bill-file-name" title="' + App.util.escapeHtml(b.name) + '">' +
+              App.util.escapeHtml(b.name) + '</div>' +
+            '<div class="tx-sub">' + App.util.escapeHtml(parts.join(' · ')) + '</div></div>' +
+          '<button class="link-btn" data-bill-del="' + b.id + '">删除</button></div>';
+      }).join('') + '</div>';
+  }
+
   App.pages.mine = function (view) {
     var rules = App.store.getState().recurringRules.filter(function (r) {
       return App.store.getVisibleLedgerIds().indexOf(r.ledgerId) >= 0;
@@ -46,8 +69,9 @@
         '<div class="tx-sub">' + App.util.escapeHtml(lastBackup) + ' · 支持 .json 备份文件</div>' +
         '<button class="btn-ghost" id="backup-btn" style="width:100%;margin-top:10px">导出 / 恢复</button></div>' +
       '<div class="card"><h3>账单导入</h3>' +
-        '<div class="tx-sub">支持微信 / 支付宝导出的 .xlsx 与 .csv；按账单里的付款方式和分类自动落账户、建分类</div>' +
-        '<button class="btn-ghost" id="bill-btn" style="width:100%;margin-top:10px">导入账单</button></div>' +
+        '<div class="tx-sub">支持微信 / 支付宝导出的 .xlsx 与 .csv；按账单里的付款方式和分类自动落账户、建分类。删除某份账单会撤回它导入的全部流水。</div>' +
+        '<button class="btn-ghost" id="bill-btn" style="width:100%;margin-top:10px">导入账单</button>' +
+        billImportList(s) + '</div>' +
       '<div class="card legal-card"><h3>关于与条款</h3>' +
         '<div class="tx-sub">' + App.util.escapeHtml((App.legal && App.legal.appName) || '有余') +
           ' · 版本 ' + App.util.escapeHtml(App.version || '2.2.0') + ' · 条款更新 ' +
@@ -94,6 +118,26 @@
     if (ledger) ledger.onclick = function () { App.pages.ledgers.openPanel(); };
     var bill = view.querySelector('#bill-btn');
     if (bill) bill.onclick = function () { App.pages.billimport && App.pages.billimport.openPanel(); };
+    view.querySelectorAll('[data-bill-del]').forEach(function (btn) {
+      btn.onclick = function (e) {
+        e.stopPropagation();
+        var id = btn.getAttribute('data-bill-del');
+        var imp = (App.store.getState().billImports || []).find(function (x) { return x.id === id; });
+        if (!imp) return;
+        App.ui.confirmBox('删除「' + imp.name + '」导入的 ' + (imp.count || 0) +
+          ' 笔流水？账户余额会一并还原，之后可以重新导入。', function () {
+          App.billimport.removeImport(id).then(function (r) {
+            var msg = '已删除 ' + r.removed + ' 笔导入流水';
+            if (r.accounts.length) msg += '，回收账户 ' + r.accounts.length + ' 个';
+            if (r.categories.length) msg += '，回收分类 ' + r.categories.length + ' 个';
+            App.ui.toast(msg);
+            App.router.go('mine');
+          }).catch(function (err) {
+            App.ui.toast('删除失败：' + err.message, 'error');
+          });
+        });
+      };
+    });
     var account = view.querySelector('#account-btn');
     if (account) account.onclick = function () { App.pages.account.openPanel(); };
     var privacy = view.querySelector('#legal-privacy');

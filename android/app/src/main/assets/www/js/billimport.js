@@ -181,7 +181,7 @@
 
   /* ---------------- 行 → 记录 ---------------- */
 
-  function recordsFromRows(rows, filename) {
+  function recordsFromRows(rows, filename, fileKey) {
     var headerIdx = findHeader(rows);
     if (headerIdx < 0) throw new Error('认不出账单表头，请确认是微信/支付宝导出的原始账单');
     var header = rows[headerIdx].map(clean);
@@ -202,6 +202,9 @@
       if (!when && !rawType && !amount) continue;
       out.push({
         source: source,
+        // 同一个文件导入的流水要能一起撤回，所以每行都记住来自哪个文件
+        fileName: filename || '',
+        fileKey: fileKey || filename || '',
         date: when ? when.date : '',
         time: when ? when.time : '',
         amount: amount,
@@ -220,24 +223,24 @@
     return { source: source, records: out };
   }
 
-  function parseText(text, filename) {
-    return recordsFromRows(parseCSV(text), filename);
+  function parseText(text, filename, fileKey) {
+    return recordsFromRows(parseCSV(text), filename, fileKey);
   }
 
-  function parseBuffer(buffer, filename) {
+  function parseBuffer(buffer, filename, fileKey) {
     var name = String(filename || '').toLowerCase();
     var bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     if (/\.xlsx$/.test(name)) {
       if (!App.xlsx) throw new Error('缺少 xlsx 解析组件');
-      return recordsFromRows(App.xlsx.read(bytes), filename);
+      return recordsFromRows(App.xlsx.read(bytes), filename, fileKey);
     }
     if (/\.xls$/.test(name)) throw new Error('不支持旧版 .xls，请在微信/支付宝里重新导出为 .xlsx 或 .csv');
-    return parseText(decode(bytes), filename);
+    return parseText(decode(bytes), filename, fileKey);
   }
 
-  function parseFile(file) {
+  function parseFile(file, fileKey) {
     var name = file && file.name;
-    return file.arrayBuffer().then(function (buf) { return parseBuffer(buf, name); });
+    return file.arrayBuffer().then(function (buf) { return parseBuffer(buf, name, fileKey); });
   }
 
   /* ---------------- 跳过规则 ---------------- */
@@ -286,11 +289,11 @@
     return null;
   }
 
-  function newAccount(info, ledgerId, sort) {
+  function newAccount(info, ledgerId, sort, fileKey) {
     return {
       id: App.util.uid(), ledgerId: ledgerId, name: info.label, type: info.type,
       currency: 'CNY', balance: 0, sort: sort, archived: false,
-      cardTail: info.tail || '', source: 'bill',
+      cardTail: info.tail || '', source: 'bill', importKey: fileKey || '',
       createdAt: Date.now(), updatedAt: Date.now()
     };
   }
@@ -306,10 +309,10 @@
     return null;
   }
 
-  function newCategory(name, kind, ledgerId, sort) {
+  function newCategory(name, kind, ledgerId, sort, fileKey) {
     return {
       id: App.util.uid(), ledgerId: ledgerId, kind: kind, parentId: null,
-      name: name, icon: '', sort: sort, builtin: false,
+      name: name, icon: '', sort: sort, builtin: false, importKey: fileKey || '',
       createdAt: Date.now(), updatedAt: Date.now()
     };
   }
@@ -357,7 +360,7 @@
       var accIsNew = false;
       if (!acc) {
         if (info) {
-          acc = newAccount(info, ledgerId, accSort++);
+          acc = newAccount(info, ledgerId, accSort++, rec.fileKey);
           accList.push(acc);
           newAccounts.push(acc);
           accIsNew = true;
@@ -373,7 +376,7 @@
       var cat = matchCategory(catCache[kind], catName);
       var catIsNew = false;
       if (!cat) {
-        cat = newCategory(catName, kind, ledgerId, catSort[kind]++);
+        cat = newCategory(catName, kind, ledgerId, catSort[kind]++, rec.fileKey);
         catCache[kind].push(cat);
         newCategories.push(cat);
         catIsNew = true;
@@ -381,6 +384,8 @@
 
       items.push({
         source: rec.source,
+        fileKey: rec.fileKey || rec.fileName || '',
+        fileName: rec.fileName || '',
         date: rec.date, time: rec.time, amount: rec.amount, type: kind,
         accountId: acc.id, accountName: acc.name, accountIsNew: accIsNew,
         categoryId: cat.id, categoryName: cat.name, categoryIsNew: catIsNew,
@@ -398,24 +403,63 @@
 
   /* ---------------- 落库 ---------------- */
 
-  function commit(planned) {
+  // 一次导入可能选了多个文件，每个文件单独成一条批次记录，删除时才能按文件撤回
+  function groupImports(items, planned, now) {
+    var groups = {}, order = [];
+    items.forEach(function (it) {
+      var key = it.fileKey || it.fileName || '账单导入';
+      if (!groups[key]) {
+        groups[key] = {
+          id: App.util.uid(), ledgerId: planned.ledgerId,
+          name: it.fileName || '账单导入', source: it.source || 'unknown',
+          count: 0, income: 0, expense: 0,
+          createdAt: now, updatedAt: now
+        };
+        order.push(key);
+      }
+      var g = groups[key];
+      g.count++;
+      if (it.type === 'income') g.income += it.amount; else g.expense += it.amount;
+    });
+    return { groups: groups, order: order };
+  }
+
+  function commit(planned, opts) {
     if (!planned || !planned.items.length) {
-      return Promise.resolve({ added: 0, accounts: [], categories: [] });
+      return Promise.resolve({ added: 0, accounts: [], categories: [], imports: [] });
     }
     var now = Date.now();
+    var grouped = groupImports(planned.items, planned, now);
+    var imports = grouped.order.map(function (k) { return grouped.groups[k]; });
+    var byKey = {};
+    grouped.order.forEach(function (k) { byKey[k] = grouped.groups[k]; });
+
+    // 本次导入新建的账户/分类，打上批次 ID；删除这个文件时可以一并回收
+    var accounts = (planned.newAccounts || []).map(function (a) {
+      var g = byKey[a.importKey];
+      return g ? Object.assign({}, a, { importId: g.id }) : a;
+    });
+    var categories = (planned.newCategories || []).map(function (c) {
+      var g = byKey[c.importKey];
+      return g ? Object.assign({}, c, { importId: g.id }) : c;
+    });
+
     var txs = planned.items.map(function (it) {
+      var g = byKey[it.fileKey || it.fileName || '账单导入'];
       return {
         id: App.util.uid(), ledgerId: planned.ledgerId, type: it.type, amount: it.amount,
         currency: 'CNY', accountId: it.accountId, categoryId: it.categoryId, subCategoryId: null,
         date: it.date, time: it.time, note: it.note,
         source: 'bill', billSource: it.source, billOrderId: it.orderId,
         billFingerprint: it.fingerprint, billCategory: it.billCategory || '',
+        importId: g ? g.id : null,
         createdAt: now, updatedAt: now
       };
     });
 
-    return App.store.saveMany('accounts', planned.newAccounts)
-      .then(function () { return App.store.saveMany('categories', planned.newCategories); })
+    return App.store.saveMany('accounts', accounts)
+      .then(function () { return App.store.saveMany('categories', categories); })
+      .then(function () { return App.store.saveMany('billImports', imports); })
       .then(function () { return App.store.saveMany('transactions', txs); })
       .then(function () {
         var deltas = {};
@@ -432,15 +476,75 @@
       .then(function () {
         return {
           added: txs.length,
-          accounts: planned.newAccounts.map(function (a) { return a.name; }),
-          categories: planned.newCategories.map(function (c) { return c.name; })
+          accounts: accounts.map(function (a) { return a.name; }),
+          categories: categories.map(function (c) { return c.name; }),
+          imports: imports
         };
+      });
+  }
+
+  // 撤回一份账单：删掉它导入的全部流水、还原账户余额，再回收只属于它的账户和分类。
+  // 不直接删账户余额，是因为导入后用户可能手动核对过余额，按原金额反向冲回才不破坏账。
+  function removeImport(importId) {
+    var st = App.store.getState();
+    var imp = (st.billImports || []).find(function (x) { return x.id === importId; });
+    if (!imp) return Promise.resolve({ removed: 0, accounts: [], categories: [] });
+
+    var txs = st.transactions.filter(function (t) { return t.importId === importId; });
+    var deltas = {};
+    txs.forEach(function (t) {
+      if (!t.accountId) return;
+      var d = t.type === 'income' ? t.amount : -t.amount;
+      deltas[t.accountId] = (deltas[t.accountId] || 0) - d;
+    });
+    var updates = Object.keys(deltas).map(function (id) {
+      var a = App.store.accountById(id);
+      if (!a) return null;
+      return Object.assign({}, a, { balance: Number(a.balance || 0) + deltas[id], updatedAt: Date.now() });
+    }).filter(Boolean);
+
+    var accNames = [], catNames = [];
+    return App.store.removeMany('transactions', txs.map(function (t) { return t.id; }))
+      .then(function () {
+        return updates.length ? App.store.saveMany('accounts', updates) : null;
+      })
+      .then(function () {
+        var remain = App.store.getState().transactions;
+        var usedAcc = {};
+        remain.forEach(function (t) {
+          if (t.accountId) usedAcc[t.accountId] = 1;
+          if (t.toAccountId) usedAcc[t.toAccountId] = 1;
+        });
+        var delAcc = App.store.getState().accounts.filter(function (a) {
+          return a.importId === importId && !usedAcc[a.id] && Math.abs(Number(a.balance || 0)) < 0.005;
+        });
+        accNames = delAcc.map(function (a) { return a.name; });
+        return delAcc.length ? App.store.removeMany('accounts', delAcc.map(function (a) { return a.id; })) : null;
+      })
+      .then(function () {
+        var remain = App.store.getState().transactions;
+        var usedCat = {};
+        remain.forEach(function (t) {
+          if (t.categoryId) usedCat[t.categoryId] = 1;
+          if (t.subCategoryId) usedCat[t.subCategoryId] = 1;
+        });
+        var allCats = App.store.getState().categories;
+        var delCat = allCats.filter(function (c) {
+          return c.importId === importId && !usedCat[c.id] &&
+            !allCats.some(function (x) { return x.parentId === c.id; });
+        });
+        catNames = delCat.map(function (c) { return c.name; });
+        return delCat.length ? App.store.removeMany('categories', delCat.map(function (c) { return c.id; })) : null;
+      })
+      .then(function () { return App.store.remove('billImports', importId); })
+      .then(function () {
+        return { removed: txs.length, accounts: accNames, categories: catNames };
       });
   }
 
   function importRecords(records, opts) {
     var p = plan(records, opts);
-    return commit(p).then(function (res) { return Object.assign({}, res, { planned: p }); });
+    return commit(p, opts).then(function (res) { return Object.assign({}, res, { planned: p }); });
   }
 
   /* ---------------- 界面 ---------------- */
@@ -454,7 +558,7 @@
   App.billimport = {
     SOURCE_NAME, decode, parseCSV, parseText, parseBuffer, parseFile,
     recordsFromRows, parseWhen, parseAmount, methodInfo, accountType, walletFor,
-    skipReason, fingerprint, plan, commit, importRecords
+    skipReason, fingerprint, plan, commit, importRecords, removeImport
   };
 
   App.pages = App.pages || {};
@@ -481,8 +585,10 @@
           var files = Array.prototype.slice.call(input.files || []);
           if (!files.length) return;
           result.innerHTML = '<div class="card"><div class="tx-sub">正在读取 ' + files.length + ' 个文件…</div></div>';
-          Promise.all(files.map(function (f) {
-            return parseFile(f).then(function (r) {
+          Promise.all(files.map(function (f, i) {
+            // 同名文件也可能选两次，fileKey 用「文件名 + 序号」保证批次能分开
+            var key = f.name + '::' + i;
+            return parseFile(f, key).then(function (r) {
               return { name: f.name, source: r.source, records: r.records };
             }, function (e) {
               return { name: f.name, error: e.message };
@@ -572,7 +678,8 @@
           if (res.accounts.length) msg += '，新建账户 ' + res.accounts.length + ' 个';
           if (res.categories.length) msg += '，新建分类 ' + res.categories.length + ' 个';
           App.ui.toast(msg);
-          App.router.go('home');
+          // 回到「我的」，让用户直接看到刚导入的账单文件，可整份撤回
+          App.router.go('mine');
         }).catch(function (e) {
           doBtn.disabled = false;
           doBtn.textContent = '导入 ' + planned.items.length + ' 笔';

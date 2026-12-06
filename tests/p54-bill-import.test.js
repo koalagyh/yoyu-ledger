@@ -53,10 +53,10 @@ function b64(p) { return fs.readFileSync(p).toString('base64'); }
         skipped: planned.skipped,
         newAccounts: planned.newAccounts.map(x => x.name),
         newCategories: planned.newCategories.map(x => x.name + '/' + x.kind),
-        acc0001: acc('工商银行信用卡(0001)'),
+        acc0001: acc('示例银行信用卡(0001)'),
         accQian: acc('零钱'),
         accQianTong: acc('零钱通'),
-        accGuangda: acc('中国光大银行信用购'),
+        accGuangda: acc('示例银行信用购'),
         alipayRow: (() => { const it = item(250); return it && { date: it.date, time: it.time, type: it.type, cat: it.categoryName, acc: it.accountName, note: it.note }; })(),
         wechatScan: (() => { const it = item(5300); return it && { date: it.date, time: it.time, acc: it.accountName, cat: it.categoryName, note: it.note }; })(),
         wechatSerial: (() => { const it = item(2800); return it && { date: it.date, time: it.time, acc: it.accountName }; })(),
@@ -82,15 +82,15 @@ function b64(p) { return fs.readFileSync(p).toString('base64'); }
     assert.strictEqual(r.skipped['已关闭或已退款'], 1, '交易关闭应跳过');
 
     assert.deepStrictEqual(r.newAccounts,
-      ['零钱', '零钱通', '工商银行信用卡(0001)', '中国光大银行信用购', '支付宝余额'],
+      ['零钱', '零钱通', '示例银行信用卡(0001)', '示例银行信用购', '支付宝余额'],
       '账单里没有的账户应自动创建');
     assert.deepStrictEqual(r.newCategories, ['餐饮美食/expense', '转账红包/income', '日用百货/expense'],
       '账单分类应自动创建');
 
-    // 支付宝：2.50 元、日用百货、工商银行信用卡(0001)
+    // 支付宝：2.50 元、日用百货、示例银行信用卡(0001)
     assert.deepStrictEqual(r.alipayRow, {
       date: '2026-11-29', time: '12:13', type: 'expense',
-      cat: '日用百货', acc: '工商银行信用卡(0001)', note: '示例超市'
+      cat: '日用百货', acc: '示例银行信用卡(0001)', note: '示例超市'
     }, '支付宝样例行应落成 2026-11-29 的 2.50 元支出');
 
     // 微信：xlsx 里时间可能存成 Excel 序列号，也要还原成正确时刻
@@ -144,13 +144,19 @@ function b64(p) { return fs.readFileSync(p).toString('base64'); }
     const summary = await page2.evaluate(() => document.querySelector('#bi-result').textContent);
     assert.ok(/7 \/ 14/.test(summary), '预览应显示 7 / 14 笔：' + summary);
     assert.ok(summary.indexOf('已跳过') >= 0, '应显示跳过原因');
-    assert.ok(summary.indexOf('工商银行信用卡(0001)') >= 0, '应提示将新建的账户');
+    assert.ok(summary.indexOf('示例银行信用卡(0001)') >= 0, '应提示将新建的账户');
     assert.ok(summary.indexOf('日用百货') >= 0, '应提示将新建的分类');
 
     await page2.click('#bi-do');
     await page2.waitForFunction(() => App.store.getState().transactions.length === 7, { timeout: 20000 });
-    const homeOk = await page2.evaluate(() => !!document.querySelector('#day-detail'));
-    assert.ok(homeOk, '导入后应回到首页');
+    await page2.waitForSelector('#bill-imports .bill-file', { timeout: 20000 });
+    const imported = await page2.evaluate(() => ({
+      count: App.store.getState().billImports.length,
+      names: Array.from(document.querySelectorAll('.bill-file-name')).map(e => e.textContent.trim())
+    }));
+    assert.strictEqual(imported.count, 2, '两个文件应各生成一条导入记录');
+    assert.ok(imported.names.includes('wechat-bill.xlsx'), '应列出微信账单文件：' + imported.names.join(','));
+    assert.ok(imported.names.includes('alipay-bill.csv'), '应列出支付宝账单文件：' + imported.names.join(','));
 
     assert.deepStrictEqual(errors2, [], '界面流程不应有异常: ' + errors2.join(','));
 

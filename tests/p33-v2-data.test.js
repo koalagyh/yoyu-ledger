@@ -36,11 +36,12 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
       };
     });
     assert.ok(base.stores.includes('budgets') && base.stores.includes('autoDrafts'), 'v2 应有预算和自动草稿仓库');
+    assert.ok(base.stores.includes('billImports'), 'v4 应有账单导入批次仓库');
     assert.strictEqual(base.budgets, 1, '预算应写入内存状态');
     assert.strictEqual(base.drafts, 1, '自动草稿应写入内存状态');
     assert.strictEqual(base.settings.autoImportEnabled, true, '默认开启自动记账');
     assert.deepStrictEqual(base.settings.autoImportAccounts, {}, '默认未映射微信/支付宝账户');
-    assert.strictEqual(base.version, 2, '备份版本应升到 2');
+    assert.strictEqual(base.version, 3, '备份版本应升到 3（新增账单导入批次）');
 
     // 刷新后新仓库的数据仍在
     await page.reload();
@@ -59,11 +60,12 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
       old.version = 1;
       delete old.budgets;
       delete old.autoDrafts;
+      delete old.billImports;
       let oldOk = true, err = '';
       try { App.backup.validate(old); } catch (e) { oldOk = false; err = e.message; }
       return { version: payload.version, hasBudgets: Array.isArray(payload.budgets), hasDrafts: Array.isArray(payload.autoDrafts), oldOk, err };
     });
-    assert.strictEqual(backup.version, 2);
+    assert.strictEqual(backup.version, 3);
     assert.ok(backup.hasBudgets && backup.hasDrafts, 'v2 备份应包含预算和自动草稿');
     assert.strictEqual(backup.oldOk, true, 'v1 旧备份应兼容，实际：' + backup.err);
 

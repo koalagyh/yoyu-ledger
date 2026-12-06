@@ -2,10 +2,10 @@
   'use strict';
 
   var DB_NAME = 'ledger-app';
-  // v2：预算、自动记账草稿；v3：同步变更队列
+  // v2：预算、自动记账草稿；v3：同步变更队列；v4：账单导入批次
   // onupgradeneeded 只补新仓库，旧数据原样保留
-  var DB_VERSION = 3;
-  var STORES = ['ledgers', 'accounts', 'categories', 'transactions', 'recurringRules', 'exchangeRates', 'settings', 'adjustments', 'budgets', 'autoDrafts'];
+  var DB_VERSION = 4;
+  var STORES = ['ledgers', 'accounts', 'categories', 'transactions', 'recurringRules', 'exchangeRates', 'settings', 'adjustments', 'budgets', 'autoDrafts', 'billImports'];
   // 同步用的变更队列，不属于业务数据，不进 store.state，也不进备份
   var EXTRA_STORES = ['changes'];
   var ALL_STORES = STORES.concat(EXTRA_STORES);
@@ -108,6 +108,16 @@
             t.onerror = function () { reject(t.error); };
           });
         },
+        // 删除一整批导入流水时，逐条 del 会开上千个事务，必须放在同一个事务里
+        bulkDel: function (store, ids) {
+          return new Promise(function (resolve, reject) {
+            var t = db.transaction(store, 'readwrite');
+            var s = t.objectStore(store);
+            (ids || []).forEach(function (id) { s.delete(id); });
+            t.oncomplete = function () { resolve((ids || []).length); };
+            t.onerror = function () { reject(t.error); };
+          });
+        },
         clearAll: function () {
           return new Promise(function (resolve, reject) {
             var t = db.transaction(ALL_STORES, 'readwrite');
@@ -164,6 +174,12 @@
         writeStore(store, map);
         return Promise.resolve(id);
       },
+      bulkDel: function (store, ids) {
+        var map = readStore(store);
+        (ids || []).forEach(function (id) { delete map[id]; });
+        writeStore(store, map);
+        return Promise.resolve((ids || []).length);
+      },
       clearAll: function () {
         ALL_STORES.forEach(function (name) { writeStore(name, {}); });
         return Promise.resolve(true);
@@ -196,6 +212,10 @@
       del: function (store, id) {
         if (mem[store]) delete mem[store][id];
         return Promise.resolve(id);
+      },
+      bulkDel: function (store, ids) {
+        (ids || []).forEach(function (id) { if (mem[store]) delete mem[store][id]; });
+        return Promise.resolve((ids || []).length);
       },
       clearAll: function () {
         STORES.forEach(function (n) { mem[n] = {}; });
@@ -233,6 +253,7 @@
     put: function (s, o) { return call('put', s, o); },
     bulkPut: function (m) { return call('bulkPut', m); },
     del: function (s, id) { return call('del', s, id); },
+    bulkDel: function (s, ids) { return call('bulkDel', s, ids); },
     clearAll: function () { return call('clearAll'); },
     _reset: function () { backendPromise = null; backendKind = 'pending'; }
   };

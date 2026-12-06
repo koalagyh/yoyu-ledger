@@ -1,10 +1,10 @@
 (function (App) {
   'use strict';
 
-  var VERSION = 2;
-  var DATA_STORES = ['ledgers', 'accounts', 'categories', 'transactions', 'recurringRules', 'exchangeRates', 'settings', 'adjustments', 'budgets', 'autoDrafts'];
-  // v2 新增仓库：旧版 v1 备份没有这两个字段，恢复时按空数组处理
-  var OPTIONAL_STORES = ['budgets', 'autoDrafts'];
+  var VERSION = 3;
+  var DATA_STORES = ['ledgers', 'accounts', 'categories', 'transactions', 'recurringRules', 'exchangeRates', 'settings', 'adjustments', 'budgets', 'autoDrafts', 'billImports'];
+  // 后加的仓库：旧备份没有这些字段，恢复时按空数组处理
+  var OPTIONAL_STORES = ['budgets', 'autoDrafts', 'billImports'];
 
   function exportData() {
     var state = App.store.getState();
@@ -198,12 +198,16 @@
     var categories = (payload.categories || []).filter(function (c) { return c.ledgerId === sourceLedger.id; }).map(function (c) {
       return Object.assign({}, c, { id: newId(c.id), ledgerId: newLedgerId, parentId: c.parentId ? newId(c.parentId) : null });
     });
+    var billImports = (payload.billImports || []).filter(function (b) { return b.ledgerId === sourceLedger.id; }).map(function (b) {
+      return Object.assign({}, b, { id: newId(b.id), ledgerId: newLedgerId });
+    });
     var transactions = (payload.transactions || []).filter(function (t) { return t.ledgerId === sourceLedger.id; }).map(function (t) {
       return Object.assign({}, t, { id: newId(t.id), ledgerId: newLedgerId,
         accountId: t.accountId ? newId(t.accountId) : null,
         toAccountId: t.toAccountId ? newId(t.toAccountId) : null,
         categoryId: t.categoryId ? newId(t.categoryId) : null,
-        subCategoryId: t.subCategoryId ? newId(t.subCategoryId) : null });
+        subCategoryId: t.subCategoryId ? newId(t.subCategoryId) : null,
+        importId: t.importId ? newId(t.importId) : null });
     });
     var rules = (payload.recurringRules || []).filter(function (r) { return r.ledgerId === sourceLedger.id; }).map(function (r) {
       var tpl = Object.assign({}, r.template);
@@ -219,6 +223,7 @@
     });
     var puts = { ledgers: [ledger], accounts, categories, transactions, recurringRules: rules };
     if (budgets.length) puts.budgets = budgets;
+    if (billImports.length) puts.billImports = billImports;
     return App.db.bulkPut(puts).then(function () {
       return App.store.load();
     }).then(function () { return ledger; });

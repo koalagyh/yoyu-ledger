@@ -4,7 +4,7 @@
   var state = {
     ledgers: [], accounts: [], categories: [], transactions: [],
     recurringRules: [], exchangeRates: [], settings: null, adjustments: [],
-    budgets: [], autoDrafts: []
+    budgets: [], autoDrafts: [], billImports: []
   };
   var listeners = [];
 
@@ -165,7 +165,8 @@
       settings: [App.model.createDefaultSettings(ledger.id)],
       adjustments: [],
       budgets: [],
-      autoDrafts: []
+      autoDrafts: [],
+      billImports: []
     };
     return App.db.bulkPut(data).then(function () {
       Object.keys(data).forEach(function (k) { state[k] = k === 'settings' ? data[k][0] : data[k]; });
@@ -192,6 +193,21 @@
       return {
         id: prev ? prev.id : App.util.uid(),
         store: storeName, recordId: obj.id, op: 'put', at: now, data: obj
+      };
+    });
+    changes.forEach(function (c) { changeMap[changeKey(c.store, c.recordId)] = c; });
+    return App.db.bulkPut({ changes: changes }).then(function () { return changes; });
+  }
+
+  // 批量删除也要进同步队列，否则另一端会把删掉的流水又拉回来
+  function recordDeletes(storeName, ids) {
+    if (suppressChanges || !ids.length) return Promise.resolve([]);
+    var now = Date.now();
+    var changes = ids.map(function (id) {
+      var prev = changeMap[changeKey(storeName, id)];
+      return {
+        id: prev ? prev.id : App.util.uid(),
+        store: storeName, recordId: id, op: 'del', at: now, data: null
       };
     });
     changes.forEach(function (c) { changeMap[changeKey(c.store, c.recordId)] = c; });
@@ -227,6 +243,18 @@
       notify();
       return recordChange(storeName, id, 'del');
     });
+  }
+
+  function removeMany(storeName, ids) {
+    ids = (ids || []).filter(Boolean);
+    if (!ids.length) return Promise.resolve(0);
+    return App.db.bulkDel(storeName, ids).then(function () {
+      var gone = {};
+      ids.forEach(function (id) { gone[id] = true; });
+      state[storeName] = state[storeName].filter(function (o) { return !gone[o.id]; });
+      notify();
+      return recordDeletes(storeName, ids);
+    }).then(function () { return ids.length; });
   }
 
   function getVisibleLedgerIds() {
@@ -266,11 +294,11 @@
   function resetForTest() {
     state.ledgers = []; state.accounts = []; state.categories = []; state.transactions = [];
     state.recurringRules = []; state.exchangeRates = []; state.settings = null; state.adjustments = [];
-    state.budgets = []; state.autoDrafts = [];
+    state.budgets = []; state.autoDrafts = []; state.billImports = [];
     listeners = [];
   }
 
-  App.store = { getState, onChange, load, seed, save, saveMany, saveSettings, remove,
+  App.store = { getState, onChange, load, seed, save, saveMany, saveSettings, remove, removeMany,
     getVisibleLedgerIds, visible, rateOf, accountById, categoryById, accountTypes, saveAccountTypes, resetForTest,
-    recordChange, recordChanges, pendingChanges, clearPushed, clearAllChanges, applyRemote };
+    recordChange, recordChanges, recordDeletes, pendingChanges, clearPushed, clearAllChanges, applyRemote };
 })(window.App = window.App || {});
