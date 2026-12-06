@@ -139,3 +139,14 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .auto-draft { border-color: #bfdbfe; background: #f8fbff; }
 .auto-draft .field { margin-bottom: 8px; }
 .auto-draft .rec-tools { margin: 8px 0 0; }
+.budget-card { border-color: #dbeafe; }
+.budget-bar { height: 6px; background: var(--bg); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+.budget-bar.big { height: 8px; }
+.budget-bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.budget-card .budget-bar i { background: linear-gradient(90deg, #3b82f6, #10b981); }
+.budget-mini { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; margin-top: 8px; }
+.budget-row { padding: 9px 0; border-bottom: 1px solid var(--border); }
+.budget-row:last-child { border-bottom: 0; }
+.budget-line { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.budget-line input { flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; font-size: 13px; background: var(--card); color: var(--text); }
+.budget-pct { flex: 0 0 44px; text-align: right; font-size: 12px; color: var(--muted-text); }

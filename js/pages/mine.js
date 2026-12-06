@@ -28,6 +28,12 @@
       '<div class="card"><h3>账本管理</h3>' +
         '<div class="tx-sub">' + s.ledgers.length + ' 本账本 · 当前' + modeText + '；勾选多本可合并查看</div>' +
         '<button class="btn-ghost" id="ledger-btn" style="width:100%;margin-top:10px">管理账本</button></div>' +
+      '<div class="card"><h3>预算 <span class="muted">' + App.budgets.monthLabel(App.util.dateStr()) + '</span></h3>' +
+        '<div class="tx-sub">' + (App.budgets.summary().hasBudget
+          ? '已用 ' + App.budgets.summary().percent + '% · ' +
+            (App.budgets.summary().over ? '超支 ' : '剩余 ') + App.util.fmtMoney(Math.abs(App.budgets.summary().remaining))
+          : '还没设置本月预算') + '</div>' +
+        '<button class="btn-ghost" id="budget-btn" style="width:100%;margin-top:10px">设置预算</button></div>' +
       '<div class="card"><h3>自动记账 <span class="muted">' +
         (App.autobook ? App.autobook.pending().length + ' 条待确认' : '') + '</span></h3>' +
         '<div class="tx-sub">微信/支付宝通知先变成草稿，确认后入账，并标注「自动」</div>' +
@@ -64,6 +70,8 @@
         });
       };
     });
+    var budget = view.querySelector('#budget-btn');
+    if (budget) budget.onclick = function () { App.pages.budgets && App.pages.budgets.openPanel(); };
     var autobook = view.querySelector('#autobook-btn');
     if (autobook) autobook.onclick = function () { App.pages.autobook && App.pages.autobook.openPanel(); };
     var backup = view.querySelector('#backup-btn');

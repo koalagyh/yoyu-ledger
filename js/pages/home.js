@@ -113,6 +113,7 @@
     }
     var monthStr = curYear + '-' + App.util.pad(curMonth + 1);
     var m = App.balance.monthSummary(monthStr, { includeProjected: true });
+    var budget = App.budgets ? App.budgets.summary(monthStr) : null;
 
     view.innerHTML =
       '<div class="card month-head">' +
@@ -124,6 +125,19 @@
           '<div><span class="muted">月支出 <span class="proj-hint">含预计</span></span><div class="expense big" id="month-expense">' + App.util.fmtMoney(m.expense) + '</div></div>' +
         '</div>' +
       '</div>' +
+      (budget && budget.hasBudget
+        ? '<div class="card budget-card" id="home-budget"><div class="row"><h3 style="margin:0">本月预算</h3>' +
+          '<span class="' + (budget.over ? 'expense' : 'muted') + '">' +
+          (budget.budget ? (budget.over ? '超支 ' : '剩余 ') + App.util.fmtMoney(Math.abs(budget.remaining)) : '仅分类预算') +
+          '</span></div>' +
+          (budget.budget ? '<div class="budget-bar big"><i style="width:' + Math.min(100, budget.percent) + '%"></i></div>' : '') +
+          '<div class="tx-sub">已花 ' + App.util.fmtMoney(budget.spent) +
+          (budget.budget ? ' · 预算 ' + App.util.fmtMoney(budget.budget) + ' · ' + budget.percent + '%' : '') + '</div>' +
+          (budget.categories.length ? '<div class="budget-mini">' + budget.categories.slice(0, 3).map(function (c) {
+            return '<span class="' + (c.over ? 'expense' : 'muted') + '">' + App.util.escapeHtml(c.name) + ' ' + c.percent + '%</span>';
+          }).join('') + '</div>' : '') +
+        '</div>'
+        : '') +
       '<div class="card cal-card"><div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>' +
         '<div class="cal-grid" id="cal-grid">' + renderCalendar() + '</div></div>' +
       '<div class="card"><h3 id="day-label">' + selectedDate + ' 流水</h3>' +
