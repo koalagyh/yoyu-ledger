@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace 'cn.ledger.app'
+    namespace 'cn.yoyu.ledger'
     compileSdk 34
 
     defaultConfig {
-        applicationId 'cn.ledger.app'
+        applicationId 'cn.yoyu.ledger'
         minSdk 26
         targetSdk 34
         versionCode 2

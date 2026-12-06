@@ -1,4 +1,4 @@
-package cn.ledger.app;
+package cn.yoyu.ledger;
 
 import android.app.Notification;
 import android.os.Bundle;

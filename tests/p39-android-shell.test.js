@@ -18,10 +18,10 @@ function read(p) {
   // 1) 工程骨架
   ['settings.gradle', 'build.gradle', 'gradle.properties', 'app/build.gradle',
     'app/src/main/AndroidManifest.xml',
-    'app/src/main/java/cn/ledger/app/MainActivity.java',
-    'app/src/main/java/cn/ledger/app/LedgerBridge.java',
-    'app/src/main/java/cn/ledger/app/PayNotificationService.java',
-    'app/src/main/java/cn/ledger/app/PendingStore.java',
+    'app/src/main/java/cn/yoyu/ledger/MainActivity.java',
+    'app/src/main/java/cn/yoyu/ledger/LedgerBridge.java',
+    'app/src/main/java/cn/yoyu/ledger/PayNotificationService.java',
+    'app/src/main/java/cn/yoyu/ledger/PendingStore.java',
     'app/src/main/res/values/strings.xml',
     'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml'
   ].forEach(function (f) {
@@ -36,7 +36,7 @@ function read(p) {
   assert.ok(/android.permission.CAMERA/.test(manifest), '拍照凭证需要相机权限');
 
   // 2) 原生桥方法必须覆盖 js/bridge.js 用到的能力
-  const bridgeJava = read('app/src/main/java/cn/ledger/app/LedgerBridge.java');
+  const bridgeJava = read('app/src/main/java/cn/yoyu/ledger/LedgerBridge.java');
   const jsBridge = fs.readFileSync(path.join(ROOT, 'js/bridge.js'), 'utf8');
   ['requestNotificationPermission', 'onPaymentNotification', 'ocrImageAsync', 'saveFileAsync']
     .forEach(function (m) {
@@ -44,11 +44,11 @@ function read(p) {
       assert.ok(jsBridge.includes(m), 'js/bridge.js 应使用 ' + m);
     });
   assert.ok(/addJavascriptInterface\(new LedgerBridge\(this\), "NativeLedger"\)/.test(
-    read('app/src/main/java/cn/ledger/app/MainActivity.java')),
+    read('app/src/main/java/cn/yoyu/ledger/MainActivity.java')),
     '应注入名为 NativeLedger 的 JS 接口');
 
   // 3) 支付通知只监听微信、支付宝
-  const svc = read('app/src/main/java/cn/ledger/app/PayNotificationService.java');
+  const svc = read('app/src/main/java/cn/yoyu/ledger/PayNotificationService.java');
   assert.ok(svc.includes('com.tencent.mm'), '应监听微信包名');
   assert.ok(svc.includes('com.eg.android.AlipayGphone'), '应监听支付宝包名');
 

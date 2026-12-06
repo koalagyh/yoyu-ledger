@@ -1,4 +1,4 @@
-package cn.ledger.app;
+package cn.yoyu.ledger;
 
 import android.Manifest;
 import android.app.Activity;

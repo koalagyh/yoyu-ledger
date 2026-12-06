@@ -39,6 +39,6 @@ if [ -z "$APK" ]; then
 fi
 
 mkdir -p "$ROOT/dist"
-cp "$APK" "$ROOT/dist/个人账本-$MODE.apk"
-echo "==> 完成：dist/个人账本-$MODE.apk"
-ls -lh "$ROOT/dist/个人账本-$MODE.apk"
+cp "$APK" "$ROOT/dist/有余-$MODE.apk"
+echo "==> 完成：dist/有余-$MODE.apk"
+ls -lh "$ROOT/dist/有余-$MODE.apk"
