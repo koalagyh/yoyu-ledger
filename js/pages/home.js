@@ -106,7 +106,7 @@
       selectedDate = App.util.dateStr(today);
     }
     var monthStr = curYear + '-' + App.util.pad(curMonth + 1);
-    var m = App.balance.monthSummary(monthStr);
+    var m = App.balance.monthSummary(monthStr, { includeProjected: true });
 
     view.innerHTML =
       '<div class="card month-head">' +
@@ -114,8 +114,8 @@
         '<strong id="month-label">' + curYear + ' 年 ' + (curMonth + 1) + ' 月</strong>' +
         '<button class="nav-arrow" data-act="next">›</button></div>' +
         '<div class="sum-row">' +
-          '<div><span class="muted">月收入</span><div class="income big" id="month-income">' + App.util.fmtMoney(m.income) + '</div></div>' +
-          '<div><span class="muted">月支出</span><div class="expense big" id="month-expense">' + App.util.fmtMoney(m.expense) + '</div></div>' +
+          '<div><span class="muted">月收入 <span class="proj-hint">含预计</span></span><div class="income big" id="month-income">' + App.util.fmtMoney(m.income) + '</div></div>' +
+          '<div><span class="muted">月支出 <span class="proj-hint">含预计</span></span><div class="expense big" id="month-expense">' + App.util.fmtMoney(m.expense) + '</div></div>' +
         '</div>' +
       '</div>' +
       '<div class="card cal-card"><div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>' +

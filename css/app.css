@@ -55,6 +55,7 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "M
 .empty { text-align: center; color: var(--muted-text); padding: 30px 10px; font-size: 13px; }
 h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .nav-arrow { background: none; border: 0; font-size: 22px; cursor: pointer; color: var(--text); padding: 0 10px; }
+.proj-hint { font-size: 9px; color: var(--muted-text); border: 1px dashed var(--border); border-radius: 3px; padding: 0 2px; }
 .sum-row { display: flex; justify-content: space-around; margin-top: 14px; font-size: 12px; }
 .sum-row > div { text-align: center; }
 .big { font-size: 18px; font-weight: 600; margin-top: 4px; }

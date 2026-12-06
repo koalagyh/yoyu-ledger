@@ -5,7 +5,7 @@
     return App.store.visible(null, 'transactions');
   }
 
-  function monthSummary(dateStr) {
+  function monthSummary(dateStr, opts) {
     var prefix = String(dateStr || App.util.dateStr()).slice(0, 7);
     var txs = visibleTransactions().filter(function (t) { return t.date.slice(0, 7) === prefix; });
     var income = 0, expense = 0;
@@ -13,6 +13,14 @@
       if (t.type === 'income') income += Number(t.amount || 0);
       else if (t.type === 'expense') expense += Number(t.amount || 0);
     });
+    // 首页需要把未来周期账的预计期次也算进月收支（只影响展示，不动账户余额）
+    if (opts && opts.includeProjected && App.recurring && App.recurring.projectRange) {
+      App.recurring.projectRange(prefix + '-01', prefix + '-31', App.store.getVisibleLedgerIds()).forEach(function (t) {
+        if (t.date.slice(0, 7) !== prefix) return; // 投影可能从规则起始月开始，这里只算本月
+        if (t.type === 'income') income += Number(t.amount || 0);
+        else if (t.type === 'expense') expense += Number(t.amount || 0);
+      });
+    }
     return { income: income, expense: expense, net: income - expense, count: txs.length };
   }
 
