@@ -18,7 +18,8 @@
 
   function accounts() {
     return App.store.getState().accounts.filter(function (a) {
-      return App.store.getVisibleLedgerIds().indexOf(a.ledgerId) >= 0 && !a.archived;
+      // 借款账户只是借款流水的镜像，不能当资金账户记支出/收入
+      return App.store.getVisibleLedgerIds().indexOf(a.ledgerId) >= 0 && !a.archived && a.type !== 'loan';
     });
   }
 

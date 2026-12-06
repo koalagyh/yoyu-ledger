@@ -75,6 +75,8 @@
       updatedAt: Date.now()
     });
     return App.store.save('transactions', next)
+      // 结清＝对方还钱：把当初资金账户的变动反向记回；恢复未结清则再扣回去
+      .then(function () { return App.balance.applyDelta(next, next.loanStatus === 'settled' ? -1 : 1); })
       .then(function () { return recomputeAll(); })
       .then(function () { return next; });
   }
