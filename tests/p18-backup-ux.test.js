@@ -42,7 +42,7 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     // 自动化环境无法操作「另存为」系统对话框，这里走受限环境的兜底路径
     await page.evaluate(() => App.backup._setPicker(false));
     await page.click('#bk-export');
-    await page.waitForSelector('#sv-text', { timeout: 5000 });
+    await page.waitForSelector('#sv-newwin', { timeout: 5000 });
     const exported = await page.evaluate(() => ({
       title: document.querySelector('.sheet-head span').textContent,
       text: document.querySelector('.sheet-body').textContent,
