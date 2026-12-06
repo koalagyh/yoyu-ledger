@@ -63,10 +63,18 @@
       name: 'local-mock',
       label: '本机演练（未上云）',
 
-      register: function (phone, password) {
+      register: function (phone, password, code) {
         var list = accounts();
         if (list[phone]) return Promise.reject(new Error('这个手机号已经注册过了，直接登录即可'));
+        // 与真实云端保持一致：注册必须证明手机号是自己的
+        var codes = read('codes') || {};
+        var rec = codes[phone];
+        if (!rec || rec.purpose !== 'register') return Promise.reject(new Error('请先获取验证码'));
+        if (rec.code !== String(code || '')) return Promise.reject(new Error('验证码不对'));
+        delete codes[phone];
+        write('codes', codes);
         var id = 'acc_' + App.util.uid();
+        // 演练模式：密码只存在本机 localStorage；真实云端只存 scrypt 哈希
         list[phone] = { id: id, phone: phone, password: password, createdAt: Date.now() };
         write('accounts', list);
         write('data:' + id, { records: {}, seq: 0 });
@@ -92,7 +100,8 @@
         var list = accounts();
         var codes = read('codes') || {};
         var rec = codes[newPhone];
-        if (!rec || rec.code !== String(code)) return Promise.reject(new Error('验证码不对'));
+        if (!rec || rec.purpose !== 'bind') return Promise.reject(new Error('请先获取验证码'));
+        if (rec.code !== String(code)) return Promise.reject(new Error('验证码不对'));
         var owner = list[newPhone];
         if (owner && owner.id !== token) return Promise.reject(new Error('这个手机号已经绑了别的账号'));
         var oldPhone = null;
@@ -105,6 +114,18 @@
         write('accounts', list);
         // 关键：换绑只改手机号，accountId 不变，历史数据自然跟着账号走
         return Promise.resolve({ ok: true, accountId: acc.id, phone: newPhone });
+      },
+
+      deleteAccount: function (token, password) {
+        var list = accounts();
+        var phone = null;
+        Object.keys(list).forEach(function (p) { if (list[p].id === token) phone = p; });
+        if (!phone) return Promise.reject(new Error('账号不存在'));
+        if (list[phone].password !== password) return Promise.reject(new Error('密码不对，无法注销'));
+        delete list[phone];
+        write('accounts', list);
+        write('data:' + token, { records: {}, seq: 0 });
+        return Promise.resolve({ ok: true });
       },
 
       push: function (token, changes) {
@@ -125,7 +146,7 @@
         var list = Object.keys(d.records).map(function (k) { return d.records[k]; })
           .filter(function (r) { return r.seq > (since || 0); })
           .sort(function (a, b) { return a.seq - b.seq; });
-        return Promise.resolve({ changes: list, seq: d.seq });
+        return Promise.resolve({ changes: list, seq: d.seq, hasMore: false });
       },
 
       _reset: function () {
@@ -160,10 +181,11 @@
     return {
       name: 'cloudbase',
       label: cfg.label || '腾讯云开发',
-      register: function (phone, password) { return call('register', { phone: phone, password: password }); },
+      register: function (phone, password, code) { return call('register', { phone: phone, password: password, code: code }); },
       login: function (phone, password) { return call('login', { phone: phone, password: password }); },
       requestCode: function (phone, purpose) { return call('requestCode', { phone: phone, purpose: purpose }); },
       bindPhone: function (token, newPhone, code) { return call('bindPhone', { token: token, phone: newPhone, code: code }); },
+      deleteAccount: function (token, password) { return call('deleteAccount', { token: token, password: password }); },
       push: function (token, changes) { return call('push', { token: token, changes: changes }); },
       pull: function (token, since) { return call('pull', { token: token, since: since }); }
     };
@@ -188,10 +210,11 @@
     if (!pwd || String(pwd).length < 6) throw new Error('密码至少 6 位');
   }
 
-  function register(phone, password) {
+  function register(phone, password, code) {
     return Promise.resolve().then(function () {
       checkPhone(phone); checkPassword(password);
-      return currentAdapter().register(String(phone), String(password));
+      if (!code) throw new Error('请先获取并填写验证码');
+      return currentAdapter().register(String(phone), String(password), String(code));
     }).then(function (r) {
       saveSession({ accountId: r.accountId, token: r.token, phone: r.phone, lastSeq: 0, lastSyncAt: 0, createdAt: Date.now() });
       return session;
@@ -229,6 +252,23 @@
     }).then(function (r) {
       saveSession(Object.assign({}, session, { phone: r.phone || newPhone }));
       return session;
+    });
+  }
+
+  // 注销：云端删账号，本机也清空，不给「以为删了其实还在」留余地
+  function deleteAccount(password) {
+    return Promise.resolve().then(function () {
+      var s = loadSession();
+      if (!s) throw new Error('请先登录');
+      if (!password) throw new Error('请输入密码确认注销');
+      return currentAdapter().deleteAccount(s.token, String(password));
+    }).then(function () {
+      return App.db.clearAll();
+    }).then(function () {
+      saveSession(null);
+      return App.store.load();
+    }).then(function () {
+      return { ok: true };
     });
   }
 
@@ -287,51 +327,99 @@
     return true;
   }
 
+  // 云函数单次最多收 1000 条，这里按 200 一批，账本很大时也不会一次传爆
+  var PUSH_BATCH = 200;
+  var PULL_PAGE_MAX = 50;
+
+  function chunk(list, size) {
+    var out = [];
+    for (var i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+    return out;
+  }
+
+  // 凭证图片是 Blob，JSON 序列化会变成 {}，而且图片本来就不走同步主链路：
+  // 上传前把 photo 去掉，避免另一端收到一条「有凭证但打不开」的脏数据
+  function forCloud(change) {
+    if (!change || !change.data) return change;
+    var photo = change.data.photo;
+    if (!photo || typeof photo === 'string') return change;
+    var data = Object.assign({}, change.data);
+    delete data.photo;
+    return Object.assign({}, change, { data: data });
+  }
+
+  function pushAll(a, token, changes) {
+    var assigned = [];
+    return chunk(changes.map(forCloud), PUSH_BATCH).reduce(function (p, part) {
+      return p.then(function () { return a.push(token, part); }).then(function (r) {
+        assigned = assigned.concat((r && r.assigned) || []);
+      });
+    }, Promise.resolve()).then(function () { return assigned; });
+  }
+
+  // 一页最多 500 条，hasMore 为真就继续拉，直到追平云端
+  function pullAll(a, token, since) {
+    var all = [];
+    var cursor = since || 0;
+    var pages = 0;
+    function step() {
+      return a.pull(token, cursor).then(function (r) {
+        all = all.concat(r.changes || []);
+        cursor = r.seq || cursor;
+        pages += 1;
+        if (r.hasMore && pages < PULL_PAGE_MAX) return step();
+        return { changes: all, seq: cursor };
+      });
+    }
+    return step();
+  }
+
   function syncNow() {
     var s = loadSession();
     if (!s) return Promise.reject(new Error('请先登录'));
     if (syncing) return syncing;
     var a = currentAdapter();
     var first = !s.lastSeq;
-    var localChanges = first ? snapshotChanges() : App.store.pendingChanges();
+    var localChanges = [];
     var ownSeq = {};
+    var cursor = s.lastSeq || 0;
+    var pushed = 0;
+    var pulled = 0;
 
     syncing = Promise.resolve()
       // 首次登录先拉云端已有的数据，换设备登录才能把历史记录带回来
       .then(function () {
         if (!first) return null;
         var fresh = isFreshSeed();
-        // 空壳设备：清掉 seed 的默认账本再拉，避免和云端数据并存成两本
+        // 空壳设备：本地只有 seed 的默认账本，直接清掉再拉，避免和云端数据并存成两本
+        localChanges = fresh ? [] : snapshotChanges();
         var prep = fresh ? App.db.clearAll() : Promise.resolve();
-        return prep.then(function () { return a.pull(s.token, 0); }).then(function (r) {
-          return App.store.applyRemote(r.changes || [], { force: fresh }).then(function () { return r; });
+        return prep.then(function () { return pullAll(a, s.token, 0); }).then(function (r) {
+          cursor = r.seq;
+          pulled += r.changes.length;
+          return App.store.applyRemote(r.changes, { force: fresh });
         });
       })
       .then(function () {
-        // 拉完之后重新算一遍要推的内容：本地数据 + 云端合并后的结果
-        if (!first) return localChanges;
-        localChanges = snapshotChanges();
-        return localChanges;
+        if (!first) localChanges = App.store.pendingChanges();
+        if (!localChanges.length) return null;
+        return pushAll(a, s.token, localChanges).then(function (assigned) {
+          assigned.forEach(function (x) { ownSeq[x.store + '|' + x.recordId] = x.seq; });
+          pushed = localChanges.length;
+          return first ? App.store.clearAllChanges() : App.store.clearPushed(localChanges);
+        });
       })
-      .then(function (changes) {
-        if (!changes.length) return { seq: s.lastSeq || 0, assigned: [] };
-        return a.push(s.token, changes);
-      })
-      .then(function (pushed) {
-        (pushed.assigned || []).forEach(function (x) { ownSeq[x.store + '|' + x.recordId] = x.seq; });
-        if (first) return App.store.clearAllChanges();
-        return App.store.clearPushed(localChanges);
-      })
-      .then(function () { return a.pull(s.token, s.lastSeq || 0); })
+      .then(function () { return pullAll(a, s.token, cursor); })
       .then(function (r) {
         // 自己刚推上去的不再回灌；别人后改的（seq 更大）保留
-        var others = (r.changes || []).filter(function (c) {
+        var others = r.changes.filter(function (c) {
           var mine = ownSeq[c.store + '|' + c.recordId];
           return !(mine && c.seq <= mine);
         });
+        pulled += others.length;
         return App.store.applyRemote(others).then(function () {
           saveSession(Object.assign({}, session, { lastSeq: r.seq || 0, lastSyncAt: Date.now() }));
-          return { pushed: localChanges.length, pulled: others.length, seq: r.seq || 0 };
+          return { pushed: pushed, pulled: pulled, seq: r.seq || 0 };
         });
       })
       .then(function (res) { syncing = null; return res; })
@@ -343,7 +431,7 @@
   // 退出登录时不清本地数据：账本仍然属于这台设备，只是不再往云端推
   App.cloud = {
     loadSession, status, maskPhone,
-    register, login, logout, requestCode, bindPhone,
+    register, login, logout, requestCode, bindPhone, deleteAccount,
     syncNow, snapshotChanges,
     useAdapter, adapter: currentAdapter,
     _reset: function () { saveSession(null); if (adapter && adapter._reset) adapter._reset(); adapter = null; }

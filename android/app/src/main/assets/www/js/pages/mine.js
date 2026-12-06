@@ -47,7 +47,15 @@
         '<button class="btn-ghost" id="backup-btn" style="width:100%;margin-top:10px">导出 / 恢复</button></div>' +
       '<div class="card"><h3>账单导入</h3>' +
         '<div class="tx-sub">支持微信 / 支付宝导出的 .csv 账单，自动去重</div>' +
-        '<button class="btn-ghost" id="bill-btn" style="width:100%;margin-top:10px">导入账单</button></div>';
+        '<button class="btn-ghost" id="bill-btn" style="width:100%;margin-top:10px">导入账单</button></div>' +
+      '<div class="card legal-card"><h3>关于与条款</h3>' +
+        '<div class="tx-sub">' + App.util.escapeHtml((App.legal && App.legal.appName) || '有余') +
+          ' · 版本 ' + App.util.escapeHtml(App.version || '2.2.0') + ' · 条款更新 ' +
+          App.util.escapeHtml((App.legal && App.legal.updatedAt) || '') + '</div>' +
+        '<div class="legal-links">' +
+          '<button class="link-btn" id="legal-privacy">隐私政策</button>' +
+          '<button class="link-btn" id="legal-terms">用户协议</button>' +
+        '</div></div>';
 
     view.querySelectorAll('[data-toggle]').forEach(function (b) {
       b.onclick = async function (e) {
@@ -88,7 +96,31 @@
     if (bill) bill.onclick = function () { App.pages.billimport && App.pages.billimport.openPanel(); };
     var account = view.querySelector('#account-btn');
     if (account) account.onclick = function () { App.pages.account.openPanel(); };
+    var privacy = view.querySelector('#legal-privacy');
+    if (privacy) privacy.onclick = function () { openLegal('privacy'); };
+    var terms = view.querySelector('#legal-terms');
+    if (terms) terms.onclick = function () { openLegal('terms'); };
   };
+
+  // 条款页：内容来自 js/legal.js，和提交商店的 PRIVACY.md / TERMS.md 同源
+  function openLegal(kind) {
+    var doc = App.legal && App.legal[kind];
+    if (!doc) return App.ui.toast('条款内容未加载', 'error');
+    var html = '<div class="legal-body">' +
+      '<div class="tx-sub">更新日期：' + App.util.escapeHtml(App.legal.updatedAt) + '</div>' +
+      '<p class="legal-summary">' + App.util.escapeHtml(doc.summary) + '</p>' +
+      doc.sections.map(function (s) {
+        return '<h4>' + App.util.escapeHtml(s.h) + '</h4>' +
+          (s.p || []).map(function (p) { return '<p>' + App.util.escapeHtml(p) + '</p>'; }).join('') +
+          (s.list && s.list.length
+            ? '<ul>' + s.list.map(function (i) { return '<li>' + App.util.escapeHtml(i) + '</li>'; }).join('') + '</ul>'
+            : '');
+      }).join('') +
+      '<div class="tx-sub" style="margin-top:12px">' + App.util.escapeHtml(App.legal.contactNote) +
+        (App.legal.contactEmail ? App.util.escapeHtml(App.legal.contactEmail) : '（上线前填写）') + '</div>' +
+      '</div>';
+    App.ui.sheet(doc.title, html);
+  }
 
   // 「我的」顶部的账号卡：未登录只给一个入口，登录后显示手机号与同步状态
   function accountCard() {
@@ -123,6 +155,11 @@
         ? '注册后本机账本会自动上传；换手机用同一手机号登录即可拉回。'
         : '登录后换设备用同一手机号，历史记录自动同步回来。') + '</div>' +
       '<label class="field"><span>手机号</span><input id="ac-phone" type="tel" inputmode="numeric" maxlength="11" placeholder="11 位手机号"></label>' +
+      (isRegister
+        ? '<div class="field"><span>验证码</span><div class="row" style="gap:8px">' +
+            '<input id="ac-code" inputmode="numeric" maxlength="6" placeholder="6 位验证码" style="flex:1">' +
+            '<button class="btn-ghost" id="ac-send" style="white-space:nowrap">发送验证码</button></div></div>'
+        : '') +
       '<label class="field"><span>密码</span><input id="ac-pwd" type="password" placeholder="至少 6 位"></label>' +
       '<button class="btn-primary" id="ac-submit" style="width:100%;margin-top:10px">' + (isRegister ? '注册并登录' : '登录') + '</button>' +
       '<button class="btn-ghost" id="ac-switch" style="width:100%;margin-top:8px">' +
@@ -132,16 +169,38 @@
     App.ui.sheet(isRegister ? '注册账号' : '登录账号', html, function (body, mask) {
       var hint = body.querySelector('#ac-hint');
       var btn = body.querySelector('#ac-submit');
+      var sendBtn = body.querySelector('#ac-send');
       body.querySelector('#ac-switch').onclick = function () {
         mask.remove();
         openAuth(isRegister ? 'login' : 'register');
       };
+      if (sendBtn) {
+        sendBtn.onclick = function () {
+          var phone = body.querySelector('#ac-phone').value.trim();
+          sendBtn.disabled = true;
+          hint.textContent = '正在发送验证码…';
+          App.cloud.requestCode(phone, 'register').then(function (r) {
+            // 演练模式没有短信通道，直接把验证码回显出来并填好
+            if (r.devCode) {
+              hint.textContent = '演练模式验证码：' + r.devCode;
+              body.querySelector('#ac-code').value = r.devCode;
+            } else {
+              hint.textContent = '验证码已发送，5 分钟内有效';
+            }
+            sendBtn.disabled = false;
+          }).catch(function (e) {
+            hint.textContent = e.message;
+            sendBtn.disabled = false;
+          });
+        };
+      }
       btn.onclick = function () {
         var phone = body.querySelector('#ac-phone').value.trim();
         var pwd = body.querySelector('#ac-pwd').value;
+        var code = isRegister ? body.querySelector('#ac-code').value.trim() : '';
         btn.disabled = true;
         hint.textContent = isRegister ? '正在注册…' : '正在登录…';
-        var task = isRegister ? App.cloud.register(phone, pwd) : App.cloud.login(phone, pwd);
+        var task = isRegister ? App.cloud.register(phone, pwd, code) : App.cloud.login(phone, pwd);
         task.then(function () {
           hint.textContent = '正在同步…';
           return App.cloud.syncNow();
@@ -168,6 +227,7 @@
       '<button class="btn-primary" id="ac-sync" style="width:100%;margin-top:12px">立即同步</button>' +
       '<button class="btn-ghost" id="ac-rebind" style="width:100%;margin-top:8px">换绑手机号</button>' +
       '<button class="btn-ghost" id="ac-logout" style="width:100%;margin-top:8px">退出登录</button>' +
+      '<button class="btn-ghost" id="ac-delete" style="width:100%;margin-top:8px;color:#dc2626">注销账号</button>' +
       '<div class="tx-sub" id="ac-hint" style="margin-top:8px">退出登录不会删除本机账本，只是不再往云端同步。</div>';
 
     App.ui.sheet('账号与同步', html, function (body, mask) {
@@ -187,6 +247,7 @@
         });
       };
       body.querySelector('#ac-rebind').onclick = function () { mask.remove(); openRebind(); };
+      body.querySelector('#ac-delete').onclick = function () { mask.remove(); openDeleteAccount(); };
       body.querySelector('#ac-logout').onclick = function () {
         App.cloud.logout().then(function () {
           mask.remove();
@@ -224,6 +285,34 @@
           App.ui.toast('已换绑，下次用 ' + App.cloud.maskPhone(phone) + ' 登录');
           App.router.go('mine');
         }).catch(function (e) { hint.textContent = e.message; });
+      };
+    });
+  }
+
+  function openDeleteAccount() {
+    var html =
+      '<div class="tx-sub" style="margin-bottom:10px">注销会删除云端的账号、手机号绑定与全部账本记录，本机数据同时清空，' +
+        '且无法恢复。建议先到「备份与恢复」导出一份 JSON。</div>' +
+      '<label class="field"><span>输入密码确认</span><input id="del-pwd" type="password" placeholder="登录密码"></label>' +
+      '<button class="btn-primary" id="del-submit" style="width:100%;margin-top:10px;background:#dc2626;border-color:#dc2626">确认注销</button>' +
+      '<div class="tx-sub" id="del-hint" style="margin-top:8px"></div>';
+
+    App.ui.sheet('注销账号', html, function (body, mask) {
+      var hint = body.querySelector('#del-hint');
+      var btn = body.querySelector('#del-submit');
+      btn.onclick = function () {
+        var pwd = body.querySelector('#del-pwd').value;
+        if (!pwd) { hint.textContent = '请输入密码'; return; }
+        btn.disabled = true;
+        hint.textContent = '正在注销…';
+        App.cloud.deleteAccount(pwd).then(function () {
+          mask.remove();
+          App.ui.toast('账号已注销，本机数据已清空');
+          App.router.go('mine');
+        }).catch(function (e) {
+          btn.disabled = false;
+          hint.textContent = e.message;
+        });
       };
     });
   }

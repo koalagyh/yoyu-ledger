@@ -50,7 +50,7 @@
         '<button class="btn-ghost" id="bill-btn" style="width:100%;margin-top:10px">导入账单</button></div>' +
       '<div class="card legal-card"><h3>关于与条款</h3>' +
         '<div class="tx-sub">' + App.util.escapeHtml((App.legal && App.legal.appName) || '有余') +
-          ' · 版本 ' + App.util.escapeHtml(App.version || '2.1.0') + ' · 条款更新 ' +
+          ' · 版本 ' + App.util.escapeHtml(App.version || '2.2.0') + ' · 条款更新 ' +
           App.util.escapeHtml((App.legal && App.legal.updatedAt) || '') + '</div>' +
         '<div class="legal-links">' +
           '<button class="link-btn" id="legal-privacy">隐私政策</button>' +

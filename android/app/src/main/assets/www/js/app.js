@@ -1,6 +1,9 @@
 (function (App) {
   'use strict';
 
+  // 与 android/app/build.gradle 的 versionName 保持一致，关于卡片会显示
+  App.version = '2.2.0';
+
   var KIND_TEXT = {
     idb: 'IndexedDB（本机数据库）',
     local: '浏览器 localStorage（IndexedDB 被禁用）',

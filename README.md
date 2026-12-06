@@ -33,7 +33,8 @@
 - **自动记账（v2）**：微信/支付宝支付通知先变成可改草稿，确认后入账，流水带「自动」标记。
 - **AI 记账（v2）**：一句话解析金额、收支、分类、账户、日期，填进记账页后仍可修改。
 - **拍照 OCR（v2）**：拍凭证自动识别合计/实付金额；APK 内优先用原生 OCR，浏览器不支持时提示手动填写。
-- **账号与同步（v3）**：手机号 + 密码登录，换设备用同一手机号拉回全部记录；支持换绑手机号（账号 ID 不变）。未配置云环境时是「本机演练」模式，界面上会如实标注。
+- **账号与同步（v3）**：手机号 + 验证码注册、密码登录，换设备用同一手机号拉回全部记录；支持换绑手机号（账号 ID 不变）与注销账号。未配置云环境时是「本机演练」模式，界面上会如实标注。
+- **隐私政策 / 用户协议（v3）**：App 内「我的 → 关于与条款」可查看；`PRIVACY.md`、`TERMS.md`、`docs/*.html` 由 `js/legal.js` 统一生成，保证 App 内与提交材料一字不差。
 
 ## 数据安全
 
@@ -47,7 +48,7 @@
 
 浏览器版和 APK 共用同一套 `index.html + css/ + js/`，APK 只是套了一层 WebView 并注入 `window.NativeLedger`。
 
-**安装包**：`dist/有余-v2.1.0-debug.apk`（约 20 MB，debug 证书签名，可直接安装）。
+**安装包**：`dist/有余-v2.2.0-debug.apk`（约 20 MB，debug 证书签名，可直接安装）。
 
 安装步骤：把 APK 传到手机 → 点击安装 → 系统提示"未知来源"时允许 → 打开后按提示授予相机、录音、通知权限。
 自动记账还需要额外一步：在"我的 → 自动记账 → 申请通知权限"里打开"有余"的通知使用权（系统设置页），否则读不到微信/支付宝的支付通知。
@@ -98,13 +99,34 @@ bash scripts/build-apk.sh release  # 发布包（当前同样用 debug 证书）
 2. 记账 → 语音输入（浏览器语音识别走云端服务）
 3. 我的 → 账号与同步（配置云环境后才会真正上传；未配置时只在本机演练）
 
+## 云端（可选）
+
+账号与同步的服务端在 `cloudfunctions/ledger`，是腾讯云开发（CloudBase）的一个云函数，按 `action` 分发：
+
+```
+register / login / requestCode / bindPhone / deleteAccount / push / pull / syncState / health
+```
+
+- 部署步骤、环境变量、集合与索引、CORS 配置见 `cloudfunctions/ledger/README.md`。
+- 本地联调不用云环境：`cd cloudfunctions/ledger && node dev-server.js`，前端指向 `http://127.0.0.1:8787` 即可，验证码会直接回显。
+- 没配 `window.LEDGER_CLOUD` 时前端走「本机演练」适配器，界面会标注「未上云」，数据不出设备。
+
+安全要点：密码 scrypt 哈希、手机号 AES-256-GCM 加密 + HMAC 查询哈希、验证码与 token 只存哈希、数据严格按账号隔离、`accountId` 只从 token 推导。
+
 ## 测试
 
 ```bash
 node tests/run-all.js
 ```
 
-逐阶段测试位于 `tests/p0-*.test.js` 到 `tests/p44-*.test.js`；p11 覆盖三种存储环境降级，p33–p38 覆盖 v2 的预算、自动记账、AI、OCR 和 APK 桥接，p39 校验 APK 工程与前端资源同步，p41–p44 覆盖记账退出回首页、云同步、流水大类小类标注和账号界面。
+逐阶段测试位于 `tests/p0-*.test.js` 到 `tests/p47-*.test.js`；p11 覆盖三种存储环境降级，p33–p38 覆盖 v2 的预算、自动记账、AI、OCR 和 APK 桥接，p39 校验 APK 工程与前端资源同步，p41–p44 覆盖记账退出回首页、云同步、流水大类小类标注和账号界面，p45 覆盖云函数（验证码限流、越权隔离、换绑、注销），p46 覆盖大账本分批同步与凭证图片不入云，p47 覆盖隐私政策与注销。
+
+云函数单独测（不需要云环境）：
+
+```bash
+node tests/p45-cloud-functions.test.js   # 内存存储 + 假短信通道
+node scripts/build-legal.js --check      # 条款文档是否与 js/legal.js 一致
+```
 
 ## 技术说明
 
