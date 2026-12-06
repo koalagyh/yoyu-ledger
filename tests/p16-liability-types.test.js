@@ -82,28 +82,34 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     assert.ok(options.includes('公积金'), '账户表单里应能选到新类型，实际：' + options.join(','));
     await page.evaluate(() => document.querySelector('.sheet-close').click());
 
-    // 6) 删除类型：有账户在用则拒绝，无账户在用则删除
+    // 6) 删除类型：有账户在用也允许，但要弹确认框（口径已按验收 2-2 调整）
     const delGuard = await page.evaluate(async () => {
       document.querySelector('#manage-types').click();
       await new Promise(r => setTimeout(r, 150));
-      const btn = Array.from(document.querySelectorAll('[data-deltype]')).find(b => b.getAttribute('data-deltype') === 'bank');
+      const btn = document.querySelector('[data-deltype="bank"]');
       const disabled = btn.disabled;
-      if (!disabled) btn.click();
-      await new Promise(r => setTimeout(r, 200));
-      return { disabled, stillThere: App.store.accountTypes().some(t => t.id === 'bank') };
+      btn.click();
+      await new Promise(r => setTimeout(r, 150));
+      const msg = document.querySelector('.modal-msg') ? document.querySelector('.modal-msg').textContent : '';
+      document.querySelector('.modal [data-no]').click();
+      await new Promise(r => setTimeout(r, 150));
+      return { disabled, msg, stillThere: App.store.accountTypes().some(t => t.id === 'bank') };
     });
-    assert.ok(delGuard.disabled, '有账户在用的类型，删除按钮应禁用');
-    assert.ok(delGuard.stillThere, '有账户在用的类型不能被删除');
+    assert.strictEqual(delGuard.disabled, false, '有账户在用的类型也能删除');
+    assert.ok(delGuard.msg.includes('确定要删除类型'), '删除类型应弹确认框，实际：' + delGuard.msg);
+    assert.ok(delGuard.stillThere, '取消后类型应保留');
 
     const delFree = await page.evaluate(async () => {
-      const btn = Array.from(document.querySelectorAll('[data-deltype]')).find(b => b.textContent === '删除' && !b.disabled);
+      const btn = Array.from(document.querySelectorAll('[data-deltype]')).find(b => b.getAttribute('data-deltype') !== 'bank');
       const id = btn.getAttribute('data-deltype');
       const name = App.store.accountTypes().find(t => t.id === id).name;
       btn.click();
+      await new Promise(r => setTimeout(r, 120));
+      document.querySelector('.modal [data-yes]').click();
       await new Promise(r => setTimeout(r, 250));
       return { name, gone: !App.store.accountTypes().some(t => t.id === id) };
     });
-    assert.ok(delFree.gone, '没人使用的类型应能删除（删的是：' + delFree.name + '）');
+    assert.ok(delFree.gone, '确认后类型应能删除（删的是：' + delFree.name + '）');
 
     assert.deepStrictEqual(errors, [], '不应有异常: ' + errors.join(','));
     await ctx.close();

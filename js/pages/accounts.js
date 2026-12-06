@@ -87,6 +87,11 @@
     var opts = types().map(function (t) {
       return '<option value="' + t.id + '"' + (curType === t.id ? ' selected' : '') + '>' + App.util.escapeHtml(t.name) + '</option>';
     }).join('');
+    // 类型被删掉后，仍保留账户原来的类型值，不让编辑时悄悄改掉
+    if (account && account.type && !types().some(function (t) { return t.id === account.type; })) {
+      opts = '<option value="' + App.util.escapeHtml(account.type) + '">原类型：' +
+        App.util.escapeHtml(typeName(account.type)) + '</option>' + opts;
+    }
     // 负债账户按「欠款」录正数（存负数）；其他账户照实显示，负数就显示负数
     var balValue = 0;
     if (account) balValue = account.type === 'liability' ? Math.abs(App.util.toYuan(account.balance)) : App.util.toYuan(account.balance);
@@ -149,8 +154,8 @@
         body.querySelector('#a-txs').onclick = function () { mask.remove(); openAccountDetail(account.id); };
         body.querySelector('#a-del').onclick = function () {
           var used = App.store.getState().transactions.some(function (t) { return t.accountId === account.id || t.toAccountId === account.id; });
-          if (used) return App.ui.toast('该账户已有流水，不能删除', 'error');
-          App.ui.confirmBox('删除账户「' + account.name + '」？', async function () {
+          App.ui.confirmBox('确定要删除账户「' + account.name + '」吗？' +
+            (used ? '\n该账户已有流水，删除后流水仍会保留但不再关联账户。' : ''), async function () {
             await App.store.remove('accounts', account.id);
             mask.remove(); App.router.go('accounts');
           });
@@ -158,15 +163,18 @@
       });
   }
 
-  // 账户类型管理：可自定义增删（「负债」类型参与资产/负债计算，不允许删）
+  // 账户类型管理：任何类型都能删（包括在用的）；账户本身不会被删，归到「其他」
   function openTypeManager(backTo) {
+    Array.prototype.slice.call(document.querySelectorAll('.sheet-mask')).forEach(function (m) {
+      var head = m.querySelector('.sheet-head span');
+      if (head && head.textContent === '账户类型') m.remove();
+    });
     function listHtml() {
       return types().map(function (t) {
-        var used = App.store.getState().accounts.some(function (a) { return a.type === t.id; });
-        var canDel = t.id !== 'liability' && !used;
+        var used = App.store.getState().accounts.filter(function (a) { return a.type === t.id; }).length;
         return '<div class="rule-row"><span>' + App.util.escapeHtml(t.name) +
-          (used ? ' <span class="muted">（有账户在用）</span>' : '') + '</span>' +
-          '<button class="link-btn" data-deltype="' + t.id + '"' + (canDel ? '' : ' disabled style="opacity:.35;cursor:not-allowed"') + '>删除</button></div>';
+          (used ? ' <span class="muted">（' + used + ' 个账户在用）</span>' : '') + '</span>' +
+          '<button class="link-btn" data-deltype="' + t.id + '">删除</button></div>';
       }).join('');
     }
     var mask = App.ui.sheet('账户类型', '<div id="type-list">' + listHtml() + '</div>' +
@@ -177,12 +185,16 @@
           body.querySelector('#type-list').innerHTML = listHtml();
           body.querySelectorAll('[data-deltype]').forEach(function (b) {
             b.onclick = function () {
-              if (b.disabled) return App.ui.toast('该类型有账户在用，先改掉那些账户的类型', 'error');
               var id = b.getAttribute('data-deltype');
-              var next = types().filter(function (t) { return t.id !== id; });
-              App.store.saveAccountTypes(next).then(function () {
-                rebind();
-                App.ui.toast('已删除类型');
+              var t = types().find(function (x) { return x.id === id; });
+              var count = App.store.getState().accounts.filter(function (a) { return a.type === id; }).length;
+              App.ui.confirmBox('确定要删除类型「' + (t ? t.name : '') + '」吗？' +
+                (count ? '\n还有 ' + count + ' 个账户用这个类型，账户会保留并归到「其他」。' : ''), function () {
+                var next = types().filter(function (x) { return x.id !== id; });
+                App.store.saveAccountTypes(next).then(function () {
+                  rebind();
+                  App.ui.toast('已删除类型');
+                });
               });
             };
           });
