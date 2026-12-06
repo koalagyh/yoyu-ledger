@@ -96,7 +96,7 @@
         id: App.util.uid(), ledgerId: ledgerId, type: r.type, amount: r.amount, currency: 'CNY',
         accountId: accountId, categoryId: cat ? cat.id : null, subCategoryId: null,
         date: r.date, time: r.time, note: [r.party, r.note].filter(Boolean).join(' · '),
-        billFingerprint: r.fingerprint, createdAt: Date.now(), updatedAt: Date.now()
+        billFingerprint: r.fingerprint, source: 'bill', createdAt: Date.now(), updatedAt: Date.now()
       });
     });
     var accounts = {};

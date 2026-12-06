@@ -74,6 +74,7 @@
             time: tpl.time || '00:00',
             recurringRuleId: rule.id,
             occurrenceDate: occurrence,
+            source: 'recurring',
             createdAt: Date.now(), updatedAt: Date.now()
           });
           puts.transactions.push(tx);

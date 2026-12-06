@@ -2,8 +2,9 @@
   'use strict';
 
   var DB_NAME = 'ledger-app';
-  var DB_VERSION = 1;
-  var STORES = ['ledgers', 'accounts', 'categories', 'transactions', 'recurringRules', 'exchangeRates', 'settings', 'adjustments'];
+  // v2：预算、自动记账草稿；onupgradeneeded 只补新仓库，旧数据原样保留
+  var DB_VERSION = 2;
+  var STORES = ['ledgers', 'accounts', 'categories', 'transactions', 'recurringRules', 'exchangeRates', 'settings', 'adjustments', 'budgets', 'autoDrafts'];
   var LS_PREFIX = 'ledger-app:';
 
   var backendPromise = null;

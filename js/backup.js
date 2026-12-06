@@ -1,8 +1,10 @@
 (function (App) {
   'use strict';
 
-  var VERSION = 1;
-  var DATA_STORES = ['ledgers', 'accounts', 'categories', 'transactions', 'recurringRules', 'exchangeRates', 'settings', 'adjustments'];
+  var VERSION = 2;
+  var DATA_STORES = ['ledgers', 'accounts', 'categories', 'transactions', 'recurringRules', 'exchangeRates', 'settings', 'adjustments', 'budgets', 'autoDrafts'];
+  // v2 新增仓库：旧版 v1 备份没有这两个字段，恢复时按空数组处理
+  var OPTIONAL_STORES = ['budgets', 'autoDrafts'];
 
   function exportData() {
     var state = App.store.getState();
@@ -142,6 +144,11 @@
     if (payload.app !== 'personal-ledger') throw new Error('不是本应用的备份文件');
     if (!payload.version || payload.version > VERSION) throw new Error('备份版本不兼容');
     DATA_STORES.forEach(function (k) {
+      var optional = OPTIONAL_STORES.indexOf(k) >= 0;
+      if (optional) {
+        if (payload[k] != null && !Array.isArray(payload[k])) throw new Error('备份数据格式不对：' + k);
+        return;
+      }
       if (!Array.isArray(payload[k])) throw new Error('备份缺少数据：' + k);
     });
     return true;
@@ -150,7 +157,9 @@
   function restore(payload) {
     validate(payload);
     var data = {};
-    DATA_STORES.forEach(function (k) { data[k] = payload[k]; });
+    DATA_STORES.forEach(function (k) {
+      data[k] = Array.isArray(payload[k]) ? payload[k] : [];
+    });
     return App.db.clearAll().then(function () {
       return App.db.bulkPut(data);
     }).then(function () {
@@ -194,7 +203,13 @@
       if (tpl.subCategoryId) tpl.subCategoryId = newId(tpl.subCategoryId);
       return Object.assign({}, r, { id: newId(r.id), ledgerId: newLedgerId, template: tpl });
     });
-    return App.db.bulkPut({ ledgers: [ledger], accounts, categories, transactions, recurringRules: rules }).then(function () {
+    var budgets = (payload.budgets || []).filter(function (b) { return b.ledgerId === sourceLedger.id; }).map(function (b) {
+      return Object.assign({}, b, { id: newId(b.id), ledgerId: newLedgerId,
+        categoryId: b.categoryId ? newId(b.categoryId) : null });
+    });
+    var puts = { ledgers: [ledger], accounts, categories, transactions, recurringRules: rules };
+    if (budgets.length) puts.budgets = budgets;
+    return App.db.bulkPut(puts).then(function () {
       return App.store.load();
     }).then(function () { return ledger; });
   }

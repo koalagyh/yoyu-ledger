@@ -339,6 +339,8 @@
     var tx = Object.assign({}, d, {
       id: editingId || App.util.uid(),
       ledgerId: ledger,
+      source: d.source || 'manual',
+      autoImported: !!d.autoImported,
       fromRate: fromAcc ? App.store.rateOf(fromAcc.currency) : 1,
       toRate: toAcc ? App.store.rateOf(toAcc.currency) : 1,
       createdAt: Date.now(), updatedAt: Date.now()

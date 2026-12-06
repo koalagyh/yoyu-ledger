@@ -3,7 +3,8 @@
 
   var state = {
     ledgers: [], accounts: [], categories: [], transactions: [],
-    recurringRules: [], exchangeRates: [], settings: null, adjustments: []
+    recurringRules: [], exchangeRates: [], settings: null, adjustments: [],
+    budgets: [], autoDrafts: []
   };
   var listeners = [];
 
@@ -59,7 +60,9 @@
       recurringRules: [],
       exchangeRates: App.model.createDefaultRates(),
       settings: [App.model.createDefaultSettings(ledger.id)],
-      adjustments: []
+      adjustments: [],
+      budgets: [],
+      autoDrafts: []
     };
     return App.db.bulkPut(data).then(function () {
       Object.keys(data).forEach(function (k) { state[k] = k === 'settings' ? data[k][0] : data[k]; });
@@ -125,6 +128,7 @@
   function resetForTest() {
     state.ledgers = []; state.accounts = []; state.categories = []; state.transactions = [];
     state.recurringRules = []; state.exchangeRates = []; state.settings = null; state.adjustments = [];
+    state.budgets = []; state.autoDrafts = [];
     listeners = [];
   }
 

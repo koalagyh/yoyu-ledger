@@ -80,7 +80,11 @@
       lastOpenedDate: App.util.dateStr(),
       selectedLedgerIds: [ledgerId],
       accountTypes: ACCOUNT_TYPES.map(function (t) { return { id: t.id, name: t.name }; }),
-      liabilitySignV2: true };
+      liabilitySignV2: true,
+      // 第二版：支付通知自动记账（微信/支付宝各映射一个资金账户）
+      autoImportEnabled: true,
+      autoImportReview: true,
+      autoImportAccounts: {} };
   }
 
   App.model = {
