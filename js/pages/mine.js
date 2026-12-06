@@ -16,15 +16,24 @@
         '<button class="link-btn" data-del="' + r.id + '">删除</button></div>';
     }).join('') : '<div class="empty">暂无周期计划</div>';
 
+    var s = App.store.getState();
+    var settings = s.settings || {};
+    var visibleCount = App.store.getVisibleLedgerIds().length;
+    var modeText = settings.viewMode === 'merged' ? '合并 ' + visibleCount + ' 本' : '只看自己';
+    var lastBackup = settings.lastBackupAt
+      ? new Date(settings.lastBackupAt).toLocaleString('zh-CN') : '还没有备份过';
+
     view.innerHTML =
       '<div class="card"><h3>周期入账计划</h3><div id="rule-list">' + list + '</div></div>' +
-      '<div class="card"><h3>数据存储</h3><div class="row"><span>存储方式</span><span class="muted" id="storage-kind">' +
-        App.util.escapeHtml(App.storageText ? App.storageText() : '未知') + '</span></div>' +
-        (App.db.kind() === 'memory' ? '<div class="tx-sub" style="margin-top:6px">当前数据不会保存，请改用 Chrome / Edge 直接打开 index.html。</div>' : '') +
-      '</div>' +
-      '<div class="card"><button class="btn-ghost" id="ledger-btn" style="width:100%">账本管理</button>' +
-      '<button class="btn-ghost" id="backup-btn" style="width:100%;margin-top:8px">备份与恢复</button>' +
-      '<button class="btn-ghost" id="bill-btn" style="width:100%;margin-top:8px">账单导入</button></div>';
+      '<div class="card"><h3>账本管理</h3>' +
+        '<div class="tx-sub">' + s.ledgers.length + ' 本账本 · 当前' + modeText + '；勾选多本可合并查看</div>' +
+        '<button class="btn-ghost" id="ledger-btn" style="width:100%;margin-top:10px">管理账本</button></div>' +
+      '<div class="card"><h3>备份与恢复</h3>' +
+        '<div class="tx-sub">' + App.util.escapeHtml(lastBackup) + ' · 支持 .json 备份文件</div>' +
+        '<button class="btn-ghost" id="backup-btn" style="width:100%;margin-top:10px">导出 / 恢复</button></div>' +
+      '<div class="card"><h3>账单导入</h3>' +
+        '<div class="tx-sub">支持微信 / 支付宝导出的 .csv 账单，自动去重</div>' +
+        '<button class="btn-ghost" id="bill-btn" style="width:100%;margin-top:10px">导入账单</button></div>';
 
     view.querySelectorAll('[data-toggle]').forEach(function (b) {
       b.onclick = async function (e) {
