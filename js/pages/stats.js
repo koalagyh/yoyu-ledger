@@ -80,7 +80,9 @@
         }).join('') : '<div class="empty">暂无支出数据</div>') + '</div></div>' +
       '<div class="card"><h3>资产负债</h3><div class="row"><span>总资产</span><span>' + App.util.fmtMoney(totals.asset) + '</span></div>' +
         '<div class="row"><span>总负债</span><span>' + App.util.fmtMoney(totals.liability) + '</span></div>' +
-        '<div class="row"><span>净资产</span><span class="' + (totals.net >= 0 ? 'income' : 'expense') + '">' + App.util.fmtMoney(totals.net) + '</span></div></div>';
+        '<div class="row"><span>净资产</span><span class="' + (totals.net >= 0 ? 'income' : 'expense') + '">' + App.util.fmtMoney(totals.net) + '</span></div>' +
+        '<div class="row"><span>借款（借 ' + App.util.fmtMoney(totals.lendTotal) + ' / 贷 ' + App.util.fmtMoney(totals.borrowTotal) + '）</span>' +
+          '<span>' + (totals.loanNet >= 0 ? '+' : '') + App.util.fmtMoney(totals.loanNet) + '</span></div></div>';
 
     App.charts.drawPie(view.querySelector('#pie'), d.cats.slice(0, 8));
     App.charts.drawBars(view.querySelector('#bars'), d.days);

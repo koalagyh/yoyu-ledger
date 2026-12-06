@@ -21,6 +21,9 @@
       '<div class="tot-item"><span class="muted">总资产</span><div class="big">' + App.util.fmtMoney(totals.asset) + '</div></div>' +
       '<div class="tot-item"><span class="muted">总负债</span><div class="big">' + App.util.fmtMoney(totals.liability) + '</div></div>' +
       '<div class="tot-item"><span class="muted">净资产</span><div class="big ' + (totals.net >= 0 ? 'income' : 'expense') + '">' + App.util.fmtMoney(totals.net) + '</div></div>' +
+      '<div class="tot-item"><span class="muted">借款</span><div class="big loan" title="借出：别人欠我；借入：我欠别人。借款不计入总资产">' +
+        (totals.loanNet >= 0 ? '+' : '') + App.util.fmtMoney(totals.loanNet) + '</div>' +
+        '<div class="tx-sub">借 ' + App.util.fmtMoney(totals.lendTotal) + ' / 贷 ' + App.util.fmtMoney(totals.borrowTotal) + '</div></div>' +
       '</div>' +
       '<div class="row" style="margin-bottom:10px"><h3>账户</h3><button class="link-btn" id="add-account">+ 新增账户</button></div>' +
       '<div class="tx-sub" style="margin:-6px 0 10px">点账户或余额可直接修改，用于人工核对</div>';

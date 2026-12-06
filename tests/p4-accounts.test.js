@@ -46,10 +46,12 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
 
     assert.strictEqual(r.totals1.asset, 1050000, '现金+银行卡 = 10500 元');
     assert.strictEqual(r.totals2.asset, 1122000, '加 100 美元按 7.2 折算 = 11220 元');
-    assert.strictEqual(r.totals3.asset, 1122000, '借出 2000：现金转应收，总资产不变');
-    assert.strictEqual(r.totals4.asset, 1222000, '借入 1000：现金资产增加 1000');
-    assert.strictEqual(r.totals4.liability, -100000, '借入 1000 应计为 -1000 负债（负债以负数呈现）');
+    assert.strictEqual(r.totals3.asset, 1122000, '借出 2000：账户少 2000，借款栏应收补回，总资产不变');
+    assert.strictEqual(r.totals3.loanNet, 200000, '借款栏应显示借出 2000');
+    assert.strictEqual(r.totals4.asset, 1122000, '借入 1000：账户多 1000，借款栏应付扣掉，总资产不变');
+    assert.strictEqual(r.totals4.liability, 0, '借入的钱进借款栏，不再计入总负债');
     assert.strictEqual(r.totals4.net, 1122000, '借入不改变净资产');
+    assert.strictEqual(r.totals4.borrowTotal, 100000, '借款栏应显示借入 1000');
     assert.ok(r.viewText.includes('总资产') && r.viewText.includes('净资产'), '页面应显示资产负债汇总');
 
     await ctx.close();

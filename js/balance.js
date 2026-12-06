@@ -92,11 +92,11 @@
     });
   }
 
-  // 资产 = 非负债账户 + 借出应收；负债按负数计（欠款越多越负）；净资产 = 资产 + 负债
+  // 账户余额 + 借款：借款单独成栏，且借出/借入都不改变总资产与净资产
   function totals() {
     var state = App.store.getState();
     var txs = visibleTransactions();
-    var asset = 0, liability = 0;
+    var asset = 0, liability = 0, lendTotal = 0, borrowTotal = 0;
     App.store.getVisibleLedgerIds().forEach(function (lid) {
       state.accounts.filter(function (a) { return a.ledgerId === lid && !a.archived; }).forEach(function (a) {
         var v = a.balance * App.store.rateOf(a.currency);
@@ -107,10 +107,17 @@
     txs.forEach(function (t) {
       if (t.type !== 'loan' || t.loanStatus !== 'open') return;
       var v = Math.abs(Number(t.amount || 0));
-      if (t.loanDirection === 'lend') asset += v;
-      else if (t.loanDirection === 'borrow') liability -= v;
+      if (t.loanDirection === 'lend') lendTotal += v;
+      else if (t.loanDirection === 'borrow') borrowTotal += v;
     });
-    return { asset: Math.round(asset), liability: Math.round(liability), net: Math.round(asset + liability) };
+    // 借出：账户少的钱在借款栏作为应收补回；借入：账户多的钱在借款栏作为应付扣掉
+    asset += lendTotal - borrowTotal;
+    return {
+      asset: Math.round(asset), liability: Math.round(liability),
+      net: Math.round(asset + liability),
+      lendTotal: Math.round(lendTotal), borrowTotal: Math.round(borrowTotal),
+      loanNet: Math.round(lendTotal - borrowTotal)
+    };
   }
 
   function updateRatesOnline() {
