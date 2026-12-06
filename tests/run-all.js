@@ -46,7 +46,8 @@ const tests = [
   'p41-add-back-home.test.js',
   'p42-cloud-sync.test.js',
   'p43-tx-label.test.js',
-  'p44-account-ui.test.js'
+  'p44-account-ui.test.js',
+  'p45-cloud-functions.test.js'
 ];
 
 let failed = 0;

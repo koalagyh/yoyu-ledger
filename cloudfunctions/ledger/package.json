@@ -1,0 +1,19 @@
+{
+  "name": "yoyu-ledger-cloud",
+  "version": "1.0.0",
+  "private": true,
+  "description": "有余账本的 CloudBase 云函数：账号、手机号绑定与增量同步",
+  "main": "index.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "node dev-server.js"
+  },
+  "dependencies": {
+    "@cloudbase/node-sdk": "^2.9.0"
+  },
+  "optionalDependencies": {
+    "tencentcloud-sdk-nodejs": "^4.0.0"
+  }
+}
