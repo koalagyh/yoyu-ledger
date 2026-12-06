@@ -36,7 +36,8 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "M
 .btn-ghost { background: transparent; border: 1px solid var(--border); border-radius: 8px; padding: 9px 16px; cursor: pointer; color: var(--text); }
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; font-size: 13px; }
 .field span { color: var(--muted-text); }
-.field input, .field select { border: 1px solid var(--border); border-radius: 8px; padding: 9px; font-size: 14px; background: var(--card); color: var(--text); }
+.field input, .field select, .field textarea { border: 1px solid var(--border); border-radius: 8px; padding: 9px; font-size: 14px; background: var(--card); color: var(--text); }
+.field textarea { resize: vertical; font-family: inherit; }
 .app-banner { position: sticky; top: 0; z-index: 20; display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; font-size: 12px; line-height: 1.55; border-bottom: 1px solid var(--border); background: #fef3c7; color: #92400e; }
 .app-banner.error { background: #fee2e2; color: #991b1b; }
 .app-banner-msg { flex: 1; }

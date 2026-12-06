@@ -190,7 +190,7 @@
     h += '<label class="field"><span>日期</span><input id="f-date" type="date" value="' + d.date + '"></label>';
     h += '<label class="field"><span>备注</span><input id="f-note" value="' + App.util.escapeHtml(d.note) + '" placeholder="选填"></label>';
     h += '<div class="rec-tools">' +
-      '<button id="f-photo">拍照凭证</button><button id="f-voice">语音输入</button>' +
+      '<button id="f-ai">AI 记账</button><button id="f-photo">拍照凭证</button><button id="f-voice">语音输入</button>' +
       '<button id="f-recurring">' + (d.recurring ? '周期：' + App.util.escapeHtml(recurringLabel(d.recurring)) : '设置周期入账') + '</button></div>';
     if (d.photo) h += '<div class="photo-preview">已附加凭证图片</div>';
     h += '<div class="rec-footer"><button class="btn-primary" id="f-save" style="width:100%">保存</button></div>';
@@ -205,6 +205,19 @@
     if (r.ruleType === 'weekly') return '每周';
     if (r.ruleType === 'interval') return '每 ' + r.intervalDays + ' 天';
     return '周期';
+  }
+
+  // AI 解析结果填进当前记账草稿，再渲染一次让类型/分类/账户同步
+  function applyAiToSheet(p, body) {
+    if (!draft || !p) return;
+    draft.type = p.type;
+    draft.amount = p.amount;
+    draft.accountId = p.accountId || draft.accountId;
+    draft.categoryId = p.categoryId || null;
+    draft.subCategoryId = p.subCategoryId || null;
+    draft.date = p.date || draft.date;
+    draft.note = p.note || draft.note;
+    if (body) renderBody(body);
   }
 
   function bindFields(container) {
@@ -281,6 +294,11 @@
     container.querySelector('#f-save').onclick = function () {
       sync();
       save();
+    };
+    container.querySelector('#f-ai').onclick = function () {
+      sync();
+      var body = container.closest('.sheet-body');
+      App.ai.openSheet(function (p) { applyAiToSheet(p, body); }, d.note || '');
     };
     container.querySelector('#f-photo').onclick = function () {
       sync();
@@ -423,6 +441,13 @@
   App.pages.add = function () { openSheet(); };
   App.pages.record = App.pages.record || {};
   App.pages.record.openEdit = function (id) { openSheet(id); };
+  App.pages.record.openAI = function () {
+    openSheet();
+    setTimeout(function () {
+      var body = currentSheet && currentSheet.querySelector('.sheet-body');
+      if (body) App.ai.openSheet(function (p) { applyAiToSheet(p, body); });
+    }, 30);
+  };
   App.pages.record.saveTx = save;
   App.pages.record.getDraft = function () { return draft; };
 })(window.App = window.App || {});

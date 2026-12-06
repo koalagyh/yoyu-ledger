@@ -28,6 +28,9 @@
       '<div class="card"><h3>账本管理</h3>' +
         '<div class="tx-sub">' + s.ledgers.length + ' 本账本 · 当前' + modeText + '；勾选多本可合并查看</div>' +
         '<button class="btn-ghost" id="ledger-btn" style="width:100%;margin-top:10px">管理账本</button></div>' +
+      '<div class="card"><h3>智能记账</h3>' +
+        '<div class="tx-sub">一句话记一笔，或拍凭证自动识别金额；识别结果都能改。</div>' +
+        '<button class="btn-ghost" id="ai-record-btn" style="width:100%;margin-top:10px">AI 文字记账</button></div>' +
       '<div class="card"><h3>预算 <span class="muted">' + App.budgets.monthLabel(App.util.dateStr()) + '</span></h3>' +
         '<div class="tx-sub">' + (App.budgets.summary().hasBudget
           ? '已用 ' + App.budgets.summary().percent + '% · ' +
@@ -70,6 +73,8 @@
         });
       };
     });
+    var aiRecord = view.querySelector('#ai-record-btn');
+    if (aiRecord) aiRecord.onclick = function () { App.pages.record.openAI(); };
     var budget = view.querySelector('#budget-btn');
     if (budget) budget.onclick = function () { App.pages.budgets && App.pages.budgets.openPanel(); };
     var autobook = view.querySelector('#autobook-btn');

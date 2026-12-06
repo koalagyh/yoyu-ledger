@@ -37,7 +37,8 @@ const tests = [
   'p32-backup-file.test.js',
   'p33-v2-data.test.js',
   'p34-autobook.test.js',
-  'p35-budget.test.js'
+  'p35-budget.test.js',
+  'p36-ai.test.js'
 ];
 
 let failed = 0;
