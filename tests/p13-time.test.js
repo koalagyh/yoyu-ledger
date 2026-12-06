@@ -29,7 +29,8 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     await page.click('.cat-grid .cat-item:has-text("餐饮")');
     await page.fill('#f-amount', '12.5');
     await page.fill('#f-note', '早餐');
-    await page.click('#f-save');
+    // 关掉记账页就等于保存，不再有「保存」按钮
+    await page.click('.sheet-close');
     await page.waitForTimeout(400);
     const saved = await page.evaluate(() => {
       const tx = App.store.getState().transactions.find(t => t.note === '早餐');
@@ -41,6 +42,9 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
 
     // 3) 列表不显示时间，但仍按时间倒序
     const list = await page.evaluate(async () => {
+      // 清掉前面那笔，否则它的时间就是「现在」，会随运行时刻不同而打乱顺序
+      await App.db.clearAll();
+      await App.store.load();
       const s = App.store.getState();
       const day = App.util.dateStr();
       const base = { ledgerId: s.ledgers[0].id, type: 'expense', accountId: s.accounts[0].id, date: day };

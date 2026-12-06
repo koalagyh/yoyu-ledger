@@ -28,7 +28,6 @@ const tests = [
   'p23-mine-cards.test.js',
   'p24-save-location.test.js',
   'p25-month-projected.test.js',
-  'p26-voice-fallback.test.js',
   'p27-loan-column.test.js',
   'p28-loan-account.test.js',
   'p29-partial-repay.test.js',
@@ -53,7 +52,9 @@ const tests = [
   'p48-code-login.test.js',
   'p49-deploy-config.test.js',
   'p50-http-e2e.test.js',
-  'p51-account-off.test.js'
+  'p51-account-off.test.js',
+  'p52-tx-gesture.test.js',
+  'p53-voice-off.test.js'
 ];
 
 let failed = 0;

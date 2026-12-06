@@ -89,7 +89,7 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
       App.pages.record.openEdit(txId);
       await new Promise(r => setTimeout(r, 120));
       document.querySelector('#f-amount').value = '8.80';
-      document.querySelector('#f-save').click();
+      document.querySelector('.sheet-close').click();
       await new Promise(r => setTimeout(r, 400));
       const tx = App.store.getState().transactions.find(t => t.id === txId);
       return { amount: tx.amount, source: tx.source, auto: tx.autoImported,

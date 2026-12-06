@@ -112,8 +112,9 @@ function check(name, fn) { try { fn(); checks.push({ name, ok: true }); } catch 
       const imp2 = await App.billimport.importRows(parsed, acc.id, null);
       out.billImport = imp1.added === 1 && imp2.skipped === 1;
 
-      const photoOk = typeof App.media.pickPhoto === 'function' && typeof App.media.voice === 'function';
-      out.media = photoOk;
+      // 语音已下线，拍照/OCR 保留
+      out.media = typeof App.media.pickPhoto === 'function' && typeof App.media.compress === 'function';
+      out.voiceGone = typeof App.media.voice === 'undefined';
       return out;
     });
 
@@ -135,7 +136,7 @@ function check(name, fn) { try { fn(); checks.push({ name, ok: true }); } catch 
     check('16 多账本合并/拆分', () => assert.ok(data.multiLedger && data.merged && data.split));
     check('17 账单导入', () => assert.ok(data.billImport));
     check('18 拍照', () => assert.ok(data.media));
-    check('19 语音', () => assert.ok(data.media));
+    check('19 语音已下线', () => assert.ok(data.voiceGone));
     check('20 刷新不丢', () => assert.deepStrictEqual(errors, [], '不应有异常: ' + errors.join(',')));
 
     const page2 = await ctx.newPage();

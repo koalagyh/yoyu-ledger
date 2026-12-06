@@ -32,21 +32,19 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
       d.photo = compressed;
       await new Promise(res => { App.pages.record.saveTx(); setTimeout(res, 300); });
       const tx = App.store.getState().transactions.find(t => t.note === '带凭证');
-      return { photoSize: compressed.size, hasPhoto: !!tx.photo, photoType: tx.photo && tx.photo.type,
-        voiceType: typeof App.media.voice };
+      return { photoSize: compressed.size, hasPhoto: !!tx.photo, photoType: tx.photo && tx.photo.type };
     });
 
     assert.ok(r.photoSize > 0, '压缩后图片应非空');
     assert.ok(r.photoSize < 500000, '3000x2000 图压缩后应小于 500KB，实际=' + r.photoSize);
     assert.strictEqual(r.hasPhoto, true, '凭证应随流水保存');
     assert.strictEqual(r.photoType, 'image/jpeg', '凭证应为 JPEG');
-    assert.strictEqual(r.voiceType, 'function', '语音函数应存在');
 
     const badge = await page.evaluate(() => document.querySelector('.photo-badge') ? true : false);
     assert.strictEqual(badge, true, '有凭证的流水应显示凭证标记');
 
     await ctx.close();
-    console.log('P9 拍照与语音测试通过');
+    console.log('P9 拍照与凭证测试通过');
     process.exit(0);
   } catch (e) {
     try { await ctx.close(); } catch (_) {}

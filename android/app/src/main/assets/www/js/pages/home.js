@@ -89,13 +89,16 @@
       var note = t.note ? ' · ' + App.util.escapeHtml(t.note) : '';
       var photo = t.photo ? ' <button class="photo-badge" data-photo="' + t.id + '">凭证</button>' : '';
       var autoTag = (t.autoImported || t.source === 'auto') ? ' <span class="auto-tag">自动</span>' : '';
-      return '<div class="tx-row' + (repay ? ' repay-row' : '') + '" data-id="' + t.id + '"' +
+      var rowHtml = '<div class="tx-row' + (repay ? ' repay-row' : '') + '" data-id="' + t.id + '"' +
         (repay ? ' data-repay="' + t.sourceTxId + '"' : '') + '>' +
         '<div class="tx-main"><div class="tx-cat">' + App.util.escapeHtml(label) + autoTag + note + '</div>' +
         '<div class="tx-sub">' + App.util.escapeHtml((account || {}).name || '') +
           (typeText ? '<span class="tx-type">' + typeText + '</span>' : '') +
           ledgerTag(t.ledgerId) + photo + '</div></div>' +
         '<div class="tx-amt ' + cls + '">' + sign + App.util.fmtMoney(t.amount) + '</div></div>';
+      // 左滑露出红色删除；还款流水是借款结算自动生成的，不给在这里删
+      return '<div class="tx-swipe" data-id="' + t.id + '">' + rowHtml +
+        (repay ? '' : '<button class="tx-del" data-del="' + t.id + '" aria-label="删除">删除</button>') + '</div>';
     }).join('');
 
     // 周期账未来期次：只展示，不入账
@@ -119,6 +122,128 @@
 
     if (!rows && !projRows) return '<div class="empty">这一天没有流水</div>';
     return rows + projRows;
+  }
+
+  /* ---------------- 流水的长按与左滑 ----------------
+   * 长按弹「编辑 / 删除」，左滑露出红色删除按钮。
+   * 用 pointer 事件而不是 touch，鼠标和触屏走同一套逻辑，桌面调试和自动化测试也能用。
+   */
+
+  var SWIPE_W = 76;
+  var LONG_PRESS_MS = 500;
+  var press = null;          // 当前按下的这一行
+  var openWrap = null;       // 当前滑开的行，同一时间只允许一行
+  var suppressClickUntil = 0; // 长按/滑动结束后抑制紧随其后的 click
+
+  function closeSwipe() {
+    if (!openWrap) return;
+    openWrap.classList.remove('open');
+    openWrap = null;
+  }
+
+  function deleteTx(id) {
+    App.ui.confirmBox('删除后无法恢复，确定删除这笔流水？', function () {
+      App.store.remove('transactions', id).then(function () {
+        App.ui.toast('已删除');
+        App.router.go('home');
+      });
+    });
+  }
+
+  function rowMenu(id) {
+    var tx = App.store.getState().transactions.find(function (t) { return t.id === id; });
+    if (!tx) return;
+    var isLoan = tx.type === 'loan';
+    var html =
+      '<div class="tx-sub" style="margin-bottom:10px">' +
+        (isLoan ? '借款记录关联着借款账户，删除会打乱还款进度。' : '删除后无法恢复。') + '</div>' +
+      '<button class="btn-primary" id="row-edit" style="width:100%">编辑</button>' +
+      (isLoan ? '' : '<button class="btn-ghost" id="row-del" style="width:100%;margin-top:8px;color:var(--expense)">删除</button>');
+
+    App.ui.sheet('这笔流水', html, function (body, mask) {
+      body.querySelector('#row-edit').onclick = function () {
+        mask.remove();
+        App.pages.record.openEdit(id);
+      };
+      var del = body.querySelector('#row-del');
+      if (del) del.onclick = function () {
+        mask.remove();
+        deleteTx(id);
+      };
+    });
+  }
+
+  function bindTxGestures(view) {
+    // 首页可能复用同一个 view 反复渲染，重复绑定会让一次长按弹出两层菜单
+    if (view.getAttribute('data-tx-gesture') === '1') return;
+    view.setAttribute('data-tx-gesture', '1');
+
+    view.addEventListener('pointerdown', function (e) {
+      var row = e.target.closest('.tx-row');
+      if (!row) { closeSwipe(); return; }
+      if (e.target.closest('.tx-del') || e.target.closest('[data-photo]')) return;
+      if (row.classList.contains('projected')) return;
+      var wrap = row.closest('.tx-swipe');
+      if (!wrap) return;
+      if (openWrap && openWrap !== wrap) closeSwipe();
+
+      press = {
+        row: row,
+        wrap: wrap,
+        x: e.clientX,
+        y: e.clientY,
+        base: wrap.classList.contains('open') ? -SWIPE_W : 0,
+        horiz: false,
+        fired: false,
+        timer: null
+      };
+      row.style.transition = 'none';
+      press.timer = setTimeout(function () {
+        if (!press || press.horiz) return;
+        press.fired = true;
+        suppressClickUntil = Date.now() + 900;
+        try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) { }
+        rowMenu(wrap.getAttribute('data-id'));
+      }, LONG_PRESS_MS);
+    });
+
+    view.addEventListener('pointermove', function (e) {
+      if (!press) return;
+      var dx = e.clientX - press.x;
+      var dy = e.clientY - press.y;
+      if (!press.horiz) {
+        // 先判断方向：竖着划是滚动页面，不能误判成左滑
+        if (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(dy)) return;
+        press.horiz = true;
+        clearTimeout(press.timer);
+      }
+      var next = Math.max(-SWIPE_W, Math.min(0, press.base + dx));
+      press.last = next;
+      press.row.style.transform = 'translateX(' + next + 'px)';
+    });
+
+    function endPress() {
+      if (!press) return;
+      clearTimeout(press.timer);
+      var p = press;
+      press = null;
+      p.row.style.transition = '';
+      p.row.style.transform = '';
+      if (p.horiz) {
+        var off = p.last == null ? p.base : p.last;
+        if (off <= -SWIPE_W / 2) {
+          p.wrap.classList.add('open');
+          openWrap = p.wrap;
+        } else if (openWrap === p.wrap) {
+          openWrap = null;
+        }
+        suppressClickUntil = Date.now() + 300;
+      }
+    }
+
+    view.addEventListener('pointerup', endPress);
+    view.addEventListener('pointercancel', endPress);
+    view.addEventListener('pointerleave', endPress);
   }
 
   App.pages.home = function (view, params) {
@@ -183,6 +308,17 @@
       cell.classList.add('selected');
     });
     view.querySelector('#day-detail').addEventListener('click', function (e) {
+      // 删除按钮先处理：刚滑完紧接着点删除是正常操作，不能被「抑制误触」挡掉
+      var del = e.target.closest('.tx-del');
+      if (del) {
+        e.stopPropagation();
+        deleteTx(del.getAttribute('data-del'));
+        return;
+      }
+      // 长按或刚滑完，紧跟的 click 是手势的副产物，别当成「打开编辑」
+      if (Date.now() < suppressClickUntil) return;
+      // 已经滑开时，点一下先收回，避免误触进入编辑
+      if (openWrap) { closeSwipe(); return; }
       var badge = e.target.closest('[data-photo]');
       if (badge) {
         e.stopPropagation();
@@ -200,5 +336,7 @@
       if (row.hasAttribute('data-repay')) return App.ui.toast('这是借款结算流水，点借款账户可以查看这笔借款');
       App.pages.record.openEdit(row.getAttribute('data-id'));
     });
+
+    bindTxGestures(view);
   };
 })(window.App = window.App || {});

@@ -37,49 +37,7 @@
     });
   }
 
-  // 语音不可用时（沙箱、未授权、浏览器不支持）给一个能用的手动输入入口
-  function manualInput(cb, reason) {
-    App.ui.sheet('语音不可用，手动输入',
-      '<div class="tx-sub">当前环境用不了语音识别（' + App.util.escapeHtml(reason || '未授权') + '），常见于预览面板沙箱或浏览器未允许麦克风。</div>' +
-      '<div class="tx-sub" style="margin-top:8px">可以直接输入要记的内容，例如「午餐 38 元」，会填到备注里。</div>' +
-      '<label class="field" style="margin-top:10px"><span>输入内容</span>' +
-        '<textarea id="voice-manual" rows="3" placeholder="午餐 38 元"></textarea></label>' +
-      '<button class="btn-primary" id="voice-ok" style="width:100%">填入备注</button>' +
-      '<div class="tx-sub" style="margin-top:8px">想用语音：双击 index.html 用 Chrome / Edge 打开，并在浏览器里允许麦克风权限。</div>',
-      function (body, mask) {
-        body.querySelector('#voice-ok').onclick = function () {
-          var v = body.querySelector('#voice-manual').value.trim();
-          if (!v) return App.ui.toast('请输入内容', 'error');
-          mask.remove();
-          cb(v);
-        };
-      });
-  }
-
-  function voice(cb) {
-    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return manualInput(cb, '浏览器不支持语音识别');
-    var rec = new SR();
-    rec.lang = 'zh-CN';
-    rec.interimResults = false;
-    rec.onresult = function (e) {
-      cb(e.results[0][0].transcript);
-      App.ui.toast('已识别');
-    };
-    rec.onerror = function (e) {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') {
-        return manualInput(cb, e.error);
-      }
-      App.ui.toast('语音识别失败：' + e.error, 'error');
-      manualInput(cb, e.error);
-    };
-    try {
-      rec.start();
-      App.ui.toast('请说话…');
-    } catch (err) {
-      manualInput(cb, err.message || '无法启动语音');
-    }
-  }
-
-  App.media = { pickPhoto, compress, voice, manualInput };
+  // 语音输入已下线：浏览器语音识别在网页版和 APK 里都不可靠（沙箱、权限、厂商服务差异），
+  // 识别失败率高反而打断记账。这里只保留拍照与压缩。
+  App.media = { pickPhoto, compress };
 })(window.App = window.App || {});

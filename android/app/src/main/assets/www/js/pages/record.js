@@ -195,10 +195,11 @@
     h += '<label class="field"><span>日期</span><input id="f-date" type="date" value="' + d.date + '"></label>';
     h += '<label class="field"><span>备注</span><input id="f-note" value="' + App.util.escapeHtml(d.note) + '" placeholder="选填"></label>';
     h += '<div class="rec-tools">' +
-      '<button id="f-ai">AI 记账</button><button id="f-photo">拍照 / OCR</button><button id="f-voice">语音输入</button>' +
+      '<button id="f-ai">AI 记账</button><button id="f-photo">拍照 / OCR</button>' +
       '<button id="f-recurring">' + (d.recurring ? '周期：' + App.util.escapeHtml(recurringLabel(d.recurring)) : '设置周期入账') + '</button></div>';
     if (d.photo) h += '<div class="photo-preview">已附加凭证图片</div>';
-    h += '<div class="rec-footer"><button class="btn-primary" id="f-save" style="width:100%">保存</button></div>';
+    // 不再放「保存」按钮：关掉这一页就等于保存，填了金额就走，少一步点击
+    h += '<div class="rec-footer"><div class="tx-sub" style="text-align:center">点右上角 × 退出即自动保存</div></div>';
 
     container.innerHTML = h;
     bindFields(container);
@@ -296,10 +297,6 @@
       if (party) d.counterparty = party.value;
     }
 
-    container.querySelector('#f-save').onclick = function () {
-      sync();
-      save();
-    };
     container.querySelector('#f-ai').onclick = function () {
       sync();
       var body = container.closest('.sheet-body');
@@ -327,12 +324,6 @@
         }).catch(function (e) {
           App.ui.toast(e.message || 'OCR 不可用，可手动填写金额', 'error');
         });
-      });
-    };
-    container.querySelector('#f-voice').onclick = function () {
-      App.media.voice(function (text) {
-        container.querySelector('#f-note').value = (container.querySelector('#f-note').value + ' ' + text).trim();
-        sync();
       });
     };
     container.querySelector('#f-recurring').onclick = function () {

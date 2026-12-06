@@ -30,7 +30,7 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
       document.querySelector('#f-amount').value = '10000';
       document.querySelector('#f-note').value = '借给哥哥';
       document.querySelector('#f-loan-status').value = 'open';
-      document.querySelector('#f-save').click();
+      document.querySelector('.sheet-close').click();
       await new Promise(r => setTimeout(r, 500));
       const s = App.store.getState();
       const acc = s.accounts.find(a => a.type === 'loan' && a.counterparty === '哥哥');
@@ -92,7 +92,7 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
       document.querySelector('#f-party').value = '哥哥';
       document.querySelector('#f-amount').value = '3000';
       document.querySelector('#f-loan-status').value = 'partial';
-      document.querySelector('#f-save').click();
+      document.querySelector('.sheet-close').click();
       await new Promise(r => setTimeout(r, 500));
       const tx = App.store.getState().transactions.find(t => t.note === '借给哥哥');
       return { repaid: tx.repayments.reduce((s, r) => s + r.amount, 0),
@@ -171,7 +171,7 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
       document.querySelector('#f-amount').value = '2000';
       document.querySelector('#f-note').value = '再借 2000';
       document.querySelector('#f-loan-status').value = 'open';
-      document.querySelector('#f-save').click();
+      document.querySelector('.sheet-close').click();
       await new Promise(r => setTimeout(r, 500));
       const before = { acc: App.store.getState().accounts.find(a => a.type === 'loan').balance,
         bank: App.store.accountById(bankId).balance };
@@ -182,7 +182,7 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
       document.querySelector('#f-party').value = '哥哥';
       document.querySelector('#f-amount').value = '';
       document.querySelector('#f-loan-status').value = 'settled';
-      document.querySelector('#f-save').click();
+      document.querySelector('.sheet-close').click();
       await new Promise(r => setTimeout(r, 600));
       const s = App.store.getState();
       return { before, accBalance: s.accounts.find(a => a.type === 'loan').balance,
