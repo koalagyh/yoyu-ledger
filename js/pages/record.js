@@ -145,7 +145,13 @@
       }
       h += '<div class="tx-sub" style="margin:-2px 0 10px">填写对方姓名保存后，会自动生成「姓名借款账户」；同一个人的借款都归到这一个账户里。</div>';
       h += accountTiles('资金账户', d.accountId, 'accountId');
-      h += '<label class="field"><span>状态</span><select id="f-loan-status"><option value="open"' + (d.loanStatus === 'open' ? ' selected' : '') + '>未结清</option><option value="settled"' + (d.loanStatus === 'settled' ? ' selected' : '') + '>已结清</option></select></label>';
+      var action = d.loanAction || (d.loanStatus === 'settled' ? 'settled' : 'open');
+      h += '<label class="field"><span>状态</span><select id="f-loan-status">' +
+        '<option value="open"' + (action === 'open' ? ' selected' : '') + '>未结清（本次借出）</option>' +
+        '<option value="partial"' + (action === 'partial' ? ' selected' : '') + '>部分结算（本次还款）</option>' +
+        '<option value="settled"' + (action === 'settled' ? ' selected' : '') + '>已结清（全部还款，不用填金额）</option>' +
+        '</select></label>' +
+        '<div class="tx-sub" style="margin:-4px 0 10px">借出＝本次借的钱；部分结算＝本次还的钱；已结清＝剩余一次还清。</div>';
     } else {
       h += accountTiles(d.type === 'expense' ? '支出账户' : '收入账户', d.accountId, 'accountId');
     }
@@ -233,7 +239,10 @@
       if (tm) d.time = tm.value;
       d.note = container.querySelector('#f-note').value;
       var ls = container.querySelector('#f-loan-status');
-      if (ls) d.loanStatus = ls.value;
+      if (ls) {
+        d.loanAction = ls.value;
+        if (ls.value === 'open') d.loanStatus = 'open';
+      }
       var party = container.querySelector('#f-party');
       if (party) d.counterparty = party.value;
     }
@@ -260,13 +269,31 @@
 
   function save() {
     var d = draft;
-    if (!d.amount || d.amount <= 0) return App.ui.toast('请输入金额', 'error');
+    var loanAction = d.type === 'loan' ? (d.loanAction || 'open') : 'open';
+    // 已结清是一次还清剩余，不需要再填金额
+    if (loanAction !== 'settled' && (!d.amount || d.amount <= 0)) return App.ui.toast('请输入金额', 'error');
     if (!d.accountId) return App.ui.toast('请选择账户', 'error');
     if ((d.type === 'expense' || d.type === 'income') && !d.categoryId) return App.ui.toast('请选择分类', 'error');
     if (d.type === 'transfer' && (!d.toAccountId || d.toAccountId === d.accountId)) return App.ui.toast('转账需要两个不同账户', 'error');
 
     var state = App.store.getState();
     var ledger = App.store.getVisibleLedgerIds()[0];
+
+    // 部分结算 / 已结清：不新增借款，只对已有借款做结算
+    if (d.type === 'loan' && (loanAction === 'partial' || loanAction === 'settled')) {
+      var acc = d.loanAccountId ? App.store.accountById(d.loanAccountId) : App.loans.findAccount(d.counterparty, ledger);
+      if (!acc) return App.ui.toast('还没有这个人的借款，请先记一笔借出', 'error');
+      var chainPay = loanAction === 'settled' ? App.loans.settleAccount(acc.id) : App.loans.repayAccount(acc.id, d.amount);
+      chainPay.then(function (left) {
+        if (Array.isArray(left)) left = 0;
+        if (currentSheet) { currentSheet.remove(); currentSheet = null; }
+        App.ui.toast(left > 0 ? '已结算，还有 ' + App.util.fmtMoney(left) + ' 未结清'
+          : (loanAction === 'settled' ? '已全部结清' : '已部分结算'));
+        App.router.go('home');
+      }).catch(function (err) { App.ui.toast(err.message, 'error'); });
+      return;
+    }
+
     var fromAcc = App.store.accountById(d.accountId);
     var toAcc = App.store.accountById(d.toAccountId);
     var tx = Object.assign({}, d, {
