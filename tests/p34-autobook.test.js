@@ -115,7 +115,24 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     assert.strictEqual(native.pending, 1, '原生通知应进入待确认草稿');
     assert.ok((native.raw || '').includes('6.60'), '原生通知内容应保留');
 
-    // 6) 「我的」有自动记账入口
+    // 6) 关闭「先确认」后，原生通知直接入账并带自动标记
+    const direct = await page.evaluate(async (ewalletId) => {
+      var d = App.autobook.pending()[0];
+      if (d) await App.autobook.confirm(d.id);
+      await App.autobook.setReview(false);
+      window.__nativePay('微信支付 ￥9.90 收款方：便利店');
+      await new Promise(r => setTimeout(r, 350));
+      var tx = App.store.getState().transactions.filter(t => t.autoImported).pop();
+      return { pending: App.autobook.pending().length,
+        amount: tx && tx.amount, source: tx && tx.source,
+        balance: App.store.accountById(ewalletId).balance };
+    }, base.ewalletId);
+    assert.strictEqual(direct.pending, 0, '直接入账模式不应留下草稿');
+    assert.strictEqual(direct.amount, 990, '直接入账金额应正确');
+    assert.strictEqual(direct.source, 'auto', '直接入账仍应标记自动来源');
+    assert.strictEqual(direct.balance, 98350, '微信零钱应扣掉 6.60 + 9.90 两笔');
+
+    // 7) 「我的」有自动记账入口
     const mine = await page.evaluate(() => {
       Array.prototype.slice.call(document.querySelectorAll('.sheet-mask')).forEach(m => m.remove());
       App.router.go('mine');

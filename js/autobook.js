@@ -191,6 +191,13 @@
     }).then(function () { return tx; });
   }
 
+  function ingestAndConfirm(raw, opts) {
+    return ingest(raw, opts).then(function (d) {
+      if (!d || d.duplicate || !d.id) return d;
+      return confirm(d.id).then(function (tx) { return Object.assign({}, d, { confirmedTx: tx }); });
+    });
+  }
+
   function ignore(id) {
     var draft = App.store.getState().autoDrafts.find(function (d) { return d.id === id; });
     if (!draft) return Promise.reject(new Error('找不到这条草稿'));
@@ -216,15 +223,17 @@
     return App.bridge.onPaymentNotification(function (raw) {
       var settings = App.store.getState().settings || {};
       if (settings.autoImportEnabled === false) return;
-      ingest(raw, { at: Date.now() }).then(function (d) {
+      var direct = settings.autoImportReview === false;
+      var job = direct ? ingestAndConfirm(raw, { at: Date.now() }) : ingest(raw, { at: Date.now() });
+      job.then(function (d) {
         if (!d || d.duplicate) return;
-        App.ui.toast('收到支付通知，已生成待确认草稿');
+        App.ui.toast(direct ? '已自动入账' : '收到支付通知，已生成待确认草稿');
       }).catch(function (e) { App.ui.toast('通知识别失败：' + e.message, 'error'); });
     });
   }
 
   App.autobook = { SOURCE_NAMES, detectSource, parseAmount, parseType, parseMerchant, parse,
-    fingerprint, pending, ingest, confirm, ignore, setAccount, setEnabled, setReview,
+    fingerprint, pending, ingest, ingestAndConfirm, confirm, ignore, setAccount, setEnabled, setReview,
     requestPermission, bindNative, defaultAccount };
 
   App.pages = App.pages || {};
@@ -265,6 +274,8 @@
         '<div class="card"><div class="row"><h3 style="margin:0">自动记账</h3>' +
           '<label class="switch-row"><input type="checkbox" id="ab-enabled"' + (settings.autoImportEnabled !== false ? ' checked' : '') + '> 开启</label></div>' +
           '<div class="tx-sub" style="margin-top:6px">微信/支付宝支付通知先变成草稿，确认后才入账；账户识别不准可在这里改。APK 内开启通知权限后可自动接收。</div>' +
+          '<label class="switch-row" style="margin-top:8px"><input type="checkbox" id="ab-review"' +
+            (settings.autoImportReview !== false ? ' checked' : '') + '> 先确认再入账（关闭则识别后直接入账）</label>' +
           '<button class="btn-ghost" id="ab-perm" style="width:100%;margin-top:10px">申请通知权限（APK）</button></div>' +
         '<div class="card"><h3>账户映射</h3>' +
           '<label class="field"><span>微信支付默认账户</span><select id="ab-wechat">' + accountOptions((settings.autoImportAccounts || {}).wechat) + '</select></label>' +
@@ -279,6 +290,7 @@
       App.ui.sheet('自动记账', html, function (body, mask) {
         function refresh() { mask.remove(); App.pages.autobook.openPanel(); }
         body.querySelector('#ab-enabled').onchange = function (e) { setEnabled(e.target.checked); };
+        body.querySelector('#ab-review').onchange = function (e) { setReview(e.target.checked); };
         body.querySelector('#ab-wechat').onchange = function (e) { setAccount('wechat', e.target.value); };
         body.querySelector('#ab-alipay').onchange = function (e) { setAccount('alipay', e.target.value); };
         body.querySelector('#ab-perm').onclick = function () {
@@ -289,9 +301,11 @@
         body.querySelector('#ab-ingest').onclick = function () {
           var raw = body.querySelector('#ab-raw').value.trim();
           if (!raw) return App.ui.toast('请先粘贴一条通知', 'error');
-          ingest(raw).then(function (d) {
+          var direct = !body.querySelector('#ab-review').checked;
+          var job = direct ? ingestAndConfirm(raw) : ingest(raw);
+          job.then(function (d) {
             if (d && d.duplicate) App.ui.toast('这条通知已经识别过了');
-            else App.ui.toast('已生成待确认草稿');
+            else App.ui.toast(direct ? '已自动入账' : '已生成待确认草稿');
             refresh();
           }).catch(function (e) { App.ui.toast(e.message, 'error'); });
         };
