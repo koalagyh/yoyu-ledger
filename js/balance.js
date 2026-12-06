@@ -107,7 +107,8 @@
     });
     txs.forEach(function (t) {
       if (t.type !== 'loan' || t.loanStatus !== 'open') return;
-      var v = Math.abs(Number(t.amount || 0));
+      // 部分结算后只统计剩余未结清金额
+      var v = App.loans && App.loans.outstanding ? App.loans.outstanding(t) : Math.abs(Number(t.amount || 0));
       if (t.loanDirection === 'lend') lendTotal += v;
       else if (t.loanDirection === 'borrow') borrowTotal += v;
     });
