@@ -42,20 +42,53 @@
 - 换设备：在新设备打开软件，用"从备份文件恢复"导入即可。
 - 家人的账本：让对方导出备份，你用"导入他人账本"加载，会出现第二个账本，可在合并/拆分视图间切换。
 
-## 安卓 APK 套壳（v2 进行中）
+## 安卓 APK
 
-浏览器版和 APK 共用同一套 `index.html + js/` 代码。APK 的 WebView 只需注入 `window.NativeLedger`：
+浏览器版和 APK 共用同一套 `index.html + css/ + js/`，APK 只是套了一层 WebView 并注入 `window.NativeLedger`。
+
+**安装包**：`dist/个人账本-v2.0.0.apk`（约 20 MB，debug 证书签名，可直接安装）。
+
+安装步骤：把 APK 传到手机 → 点击安装 → 系统提示"未知来源"时允许 → 打开后按提示授予相机、录音、通知权限。
+自动记账还需要额外一步：在"我的 → 自动记账 → 申请通知权限"里打开"个人账本"的通知使用权（系统设置页），否则读不到微信/支付宝的支付通知。
+
+**构建**（改了网页代码后重新打包）：
+
+```bash
+bash scripts/build-apk.sh          # 调试包，产物复制到 dist/
+bash scripts/build-apk.sh release  # 发布包（当前同样用 debug 证书）
+```
+
+脚本会自动先把网页资源同步进 `android/app/src/main/assets/www`，再调 Gradle 打包。
+
+**本机工具链**（已装好，无需 Android Studio）：
+
+| 组件 | 位置 |
+|---|---|
+| JDK 17 | `C:\Program Files\Eclipse Adoptium\jdk-17.0.21.9-hotspot` |
+| Android SDK | `C:\Users\wangg\Android\Sdk`（platform 34、build-tools 34.0.0、platform-tools） |
+| Gradle 8.7 | `C:\Users\wangg\Android\tools\gradle-8.7` |
+
+### 并行开发约定
+
+网页版是主代码，APK 不单独改前端：
+
+1. 改 `index.html` / `css/` / `js/`
+2. `node scripts/sync-web.js` 同步到 APK 资源目录
+3. `bash scripts/build-apk.sh` 重新出包
+
+`tests/p39-android-shell.test.js` 会检查 `assets/www` 与网页版是否一致，忘记同步会直接测试失败。
+
+### 原生桥契约
 
 | 方法 | 作用 |
 |---|---|
-| `requestNotificationPermission()` | 申请通知权限（Android 13+ 的 `POST_NOTIFICATIONS` + 通知读取服务） |
-| `onPaymentNotification(callbackName)` | 注册支付通知回调名，原生收到通知后调用 `window.__nativePayment(通知原文)` |
-| `ocrImage(base64)` | 原生 OCR（推荐 ML Kit 中文识别），返回识别文字 |
-| `saveFile(name, base64)` | 原生保存 `.json` 到用户选择的文件夹，返回是否成功 |
+| `requestNotificationPermission()` | 打开系统的通知使用权页面，返回当前是否已授权 |
+| `isNotificationAccessGranted()` | 只查询通知使用权状态 |
+| `onPaymentNotification(callbackName)` | 注册回调名，原生收到通知后调用 `window.__nativePayment(通知原文)` |
+| `ocrImageAsync(base64, token)` | 原生 ML Kit 中文 OCR，完成后回调 `window.__nativeOcrResult(token, 文本)` |
+| `saveFileAsync(name, base64, token)` | 弹系统"另存为"，完成后回调 `window.__nativeSaveResult(token, 是否成功, 路径)` |
 
-浏览器里这些能力不存在时，程序会自动降级：通知用「我的 → 自动记账」里粘贴模拟，OCR 提示手动填金额，备份走系统另存为/下载。
-
-当前开发机有 Java 17，但没有 Android SDK / adb / gradle，所以 APK 还没有实际打包；桥接契约和页面入口已经就绪，下一步在 Android Studio 里套壳。
+浏览器里这些能力不存在时自动降级：通知用"我的 → 自动记账"粘贴模拟，OCR 提示手动填金额，备份走浏览器另存为/下载。
 
 ## 需要联网的两个功能
 
@@ -69,7 +102,7 @@
 node tests/run-all.js
 ```
 
-逐阶段测试位于 `tests/p0-*.test.js` 到 `tests/p38-*.test.js`；p11 覆盖三种存储环境降级，p33–p38 覆盖 v2 的预算、自动记账、AI、OCR 和 APK 桥接。
+逐阶段测试位于 `tests/p0-*.test.js` 到 `tests/p39-*.test.js`；p11 覆盖三种存储环境降级，p33–p38 覆盖 v2 的预算、自动记账、AI、OCR 和 APK 桥接，p39 校验 APK 工程与前端资源同步。
 
 ## 技术说明
 

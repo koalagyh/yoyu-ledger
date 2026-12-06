@@ -12,6 +12,11 @@ android {
         targetSdk 34
         versionCode 2
         versionName '2.0.0'
+
+        ndk {
+            // 只打手机常用的两种架构，减小安装包体积
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
     }
 
     buildTypes {

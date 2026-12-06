@@ -137,13 +137,4 @@ public class LedgerBridge {
             }
         });
     }
-
-    private void toast(final String msg) {
-        activity.runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
-            }
-        });
-    }
 }
