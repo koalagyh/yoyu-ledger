@@ -22,7 +22,14 @@ const tests = [
   'p17-modal.test.js',
   'p18-backup-ux.test.js',
   'p19-ledgers.test.js',
-  'p20-recurring-calendar.test.js'
+  'p20-recurring-calendar.test.js',
+  'p21-custom-currency.test.js',
+  'p22-type-delete.test.js',
+  'p23-mine-cards.test.js',
+  'p24-save-location.test.js',
+  'p25-month-projected.test.js',
+  'p26-voice-fallback.test.js',
+  'p27-loan-column.test.js'
 ];
 
 let failed = 0;
