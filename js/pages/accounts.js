@@ -249,7 +249,7 @@
       });
   }
 
-  // 借款账户：按对方汇总借款流水，点一笔即可标记结清 / 恢复未结清
+  // 借款账户：三种动作——借出（未结清）/ 部分结算 / 已结清（全部还款）
   function openLoanAccountDetail(a) {
     var txs = App.loans.relatedTxs(a).slice().sort(function (x, y) {
       return String(y.date + (y.time || '')).localeCompare(String(x.date + (x.time || '')));
@@ -257,20 +257,68 @@
     var list = txs.length ? txs.map(function (t) {
       var settled = t.loanStatus === 'settled';
       var lend = t.loanDirection === 'lend';
+      var left = App.loans.outstanding(t);
+      var paid = App.loans.sumRepaid(t);
       var label = (lend ? '借出' : '借入') + ' · ' + (t.counterparty || '') + (t.note ? ' · ' + t.note : '');
+      var sub = App.util.escapeHtml(t.date) + (paid ? ' · 已还 ' + App.util.fmtMoney(paid) : '') +
+        (settled ? ' · 全部结清' : ' · 未结清 ' + App.util.fmtMoney(left));
       return '<div class="tx-row loan-row' + (settled ? ' settled' : '') + '" data-loan-tx="' + t.id + '">' +
         '<div class="tx-main"><div class="tx-cat"><span class="loan-status' + (settled ? '' : ' open') + '">' +
         (settled ? '已结清' : '未结清') + '</span> ' + App.util.escapeHtml(label) + '</div>' +
-        '<div class="tx-sub">' + App.util.escapeHtml(t.date) + ' · 点这笔标记为' + (settled ? '未结清' : '已结清') + '</div></div>' +
-        '<div class="tx-amt ' + (lend ? 'income' : 'expense') + '">' + (lend ? '+' : '-') + App.util.fmtMoney(t.amount) + '</div></div>';
+        '<div class="tx-sub">' + sub + '</div></div>' +
+        '<div class="loan-ops"><select class="loan-action" data-loan-action="' + t.id + '" aria-label="结算方式">' +
+        '<option value="open"' + (settled ? '' : ' selected') + '>借出</option>' +
+        '<option value="partial">部分结算</option>' +
+        '<option value="settled"' + (settled ? ' selected' : '') + '>已结清</option>' +
+        '</select><div class="tx-amt ' + (lend ? 'income' : 'expense') + '">' +
+        (lend ? '+' : '-') + App.util.fmtMoney(t.amount) + '</div></div></div>';
     }).join('') : '<div class="empty">暂无借款流水</div>';
 
     App.ui.sheet(a.name,
       '<div class="card"><div class="row"><span>未结清借款</span><strong>' + App.util.fmtMoney(a.balance, { currency: a.currency }) + '</strong></div>' +
-      '<div class="tx-sub" style="margin-top:6px">借出＝别人欠我（正数），借入＝我欠别人（负数）。点下面任意一笔可切换结清状态；结清后变灰，不再计入借款合计。</div></div>' +
+      '<div class="tx-sub" style="margin-top:6px">借出＝别人欠我（正数），借入＝我欠别人（负数）。每行下拉可选「借出 / 部分结算 / 已结清」；部分结算只减对应金额，已结清一次还清剩余，结清后变灰。</div></div>' +
       '<div class="row" style="margin-bottom:8px"><h3>借款流水</h3><button class="link-btn" id="back-edit">编辑账户</button></div>' + list,
       function (body, mask) {
+        function refresh() {
+          mask.remove();
+          App.router.go('accounts');
+          openAccountDetail(a.id);
+        }
         body.querySelector('#back-edit').onclick = function () { mask.remove(); openAccountSheet(a); };
+        body.querySelectorAll('.loan-action').forEach(function (sel) {
+          sel.onclick = function (e) { e.stopPropagation(); };
+          sel.onchange = function (e) {
+            e.stopPropagation();
+            var id = sel.getAttribute('data-loan-action');
+            var tx = App.store.getState().transactions.find(function (x) { return x.id === id; });
+            if (!tx) return;
+            if (sel.value === 'open') {
+              if (tx.loanStatus !== 'settled') return;
+              App.ui.confirmBox('把「' + (tx.note || tx.counterparty || '这笔借款') + '」恢复为未结清？', async function () {
+                await App.loans.reopen(id);
+                refresh();
+              });
+              return;
+            }
+            if (sel.value === 'partial') {
+              var left = App.loans.outstanding(tx);
+              App.ui.promptBox('本次结算金额（未结清 ' + App.util.fmtMoney(left) + '）', '例如：500', async function (text) {
+                var cents = App.util.toCents(text);
+                try {
+                  await App.loans.partialRepay(id, cents);
+                  App.ui.toast('已部分结算 ' + App.util.fmtMoney(cents));
+                  refresh();
+                } catch (err) { App.ui.toast(err.message, 'error'); }
+              });
+              return;
+            }
+            App.ui.confirmBox('把剩余 ' + App.util.fmtMoney(App.loans.outstanding(tx)) + ' 一次还清并标记已结清？', async function () {
+              await App.loans.fullRepay(id);
+              refresh();
+            });
+          };
+        });
+        // 点整行仍可快速切换结清（带确认），兼容原来的操作习惯
         body.querySelectorAll('[data-loan-tx]').forEach(function (row) {
           row.onclick = function () {
             var id = row.getAttribute('data-loan-tx');
@@ -280,9 +328,7 @@
             App.ui.confirmBox('把「' + (tx.note || tx.counterparty || '这笔借款') + '」标记为' +
               (willSettle ? '已结清' : '未结清') + '？', async function () {
               await App.loans.toggleStatus(id);
-              mask.remove();
-              App.router.go('accounts');
-              openAccountDetail(a.id);
+              refresh();
             });
           };
         });

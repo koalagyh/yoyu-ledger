@@ -116,6 +116,8 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .loan-row.settled { opacity: .45; }
 .loan-row.settled .tx-cat { text-decoration: line-through; }
 .loan-row.settled .loan-status { text-decoration: none; }
+.loan-ops { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: 0 0 96px; }
+.loan-action { width: 96px; padding: 3px 4px; font-size: 11px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--accent); }
 .group-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
 .acc-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
 .acc-row:last-child { border-bottom: 0; }
