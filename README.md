@@ -104,10 +104,11 @@ bash scripts/build-apk.sh release  # 发布包（当前同样用 debug 证书）
 账号与同步的服务端在 `cloudfunctions/ledger`，是腾讯云开发（CloudBase）的一个云函数，按 `action` 分发：
 
 ```
-register / login / requestCode / bindPhone / deleteAccount / push / pull / syncState / health
+register / login / loginByCode / requestCode / bindPhone / deleteAccount / push / pull / syncState / health
 ```
 
-- 部署步骤、环境变量、集合与索引、CORS 配置见 `cloudfunctions/ledger/README.md`。
+- **从零部署**（开通环境 → pgdoc 插件 → 建集合索引 → 部署 → HTTP 路由 → 前端接入）见 `docs/cloud-deploy.md`，一键脚本 `ENV_ID=xxx bash scripts/cloud-deploy.sh`。
+- 云函数细节、接口约定见 `cloudfunctions/ledger/README.md`；短信签名与模板见 `docs/sms-setup.md`。
 - 本地联调不用云环境：`cd cloudfunctions/ledger && node dev-server.js`，前端指向 `http://127.0.0.1:8787` 即可，验证码会直接回显。
 - 没配 `window.LEDGER_CLOUD` 时前端走「本机演练」适配器，界面会标注「未上云」，数据不出设备。
 

@@ -18,7 +18,10 @@
 function createTcbStore(options) {
   const opts = options || {};
   const cloud = opts.cloud || require('@cloudbase/node-sdk');
-  const app = opts.app || cloud.init({ env: cloud.SYMBOL_CURRENT_ENV || opts.env });
+  // SDK 4.x 仍导出 SYMBOL_CURRENT_ENV，但不同版本可能改名；
+  // 取不到就交给 init 自己用「当前环境」，不至于因为一个常量报错起不来
+  const currentEnv = cloud.SYMBOL_CURRENT_ENV || undefined;
+  const app = opts.app || cloud.init({ env: opts.env || currentEnv });
   const db = app.database();
   const _ = db.command;
 

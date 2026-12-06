@@ -11,7 +11,7 @@
     "dev": "node dev-server.js"
   },
   "dependencies": {
-    "@cloudbase/node-sdk": "^2.9.0"
+    "@cloudbase/node-sdk": "^4.2.1"
   },
   "optionalDependencies": {
     "tencentcloud-sdk-nodejs": "^4.0.0"

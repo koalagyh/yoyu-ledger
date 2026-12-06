@@ -22,19 +22,19 @@
 
 ## 部署步骤
 
-```bash
-# 1. 安装依赖（在 cloudfunctions/ledger 目录）
-npm install
+**完整实操（含 2026 年新建环境只有 PG 的变化、pgdoc 插件、HTTP 路由）见 [`docs/cloud-deploy.md`](../../docs/cloud-deploy.md)。**
 
-# 2. 部署（用 CloudBase CLI，或用控制台上传 zip）
-tcb fn deploy ledger --dir . --force
+```bash
+# 一键部署：装依赖 + 部署 + 打 health
+ENV_ID=你的环境ID bash scripts/cloud-deploy.sh
 ```
 
 控制台里还需要做四件事：
 
-1. **开启 HTTP 访问服务**，拿到形如 `https://xxx.service.tcloudbase.com/ledger` 的地址。
-2. **配置 CORS**：允许你的域名（浏览器版）与 `appassets.androidplatform.net`（APK 内的 WebView）。本地调试可临时用 `*`。
-3. **设置环境变量**：
+1. **启用 pgdoc 插件**：2026-10-30 后新建的环境默认 PostgreSQL，文档式 `db.collection()` 需要先在「数据库 → Document 编辑器」启用 Document 插件，否则第一个请求就报错。
+2. **开 HTTP 访问**：「环境管理 → HTTP 访问服务 → 路由管理」把 `/ledger` 指向 `ledger` 函数，拿到形如 `https://xxx.app.tcloudbase.com/ledger` 的地址。
+3. **配置 CORS**：允许你的域名（浏览器版）与 `https://appassets.androidplatform.net`（APK 内的 WebView），用 `CORS_ORIGIN` 环境变量，逗号分隔。本地调试可临时用 `*`。
+4. **设置环境变量**：
    - `PHONE_KEY`：64 位十六进制（32 字节），`openssl rand -hex 32` 生成。**一旦上线不要再改**，改了旧账号按手机号就查不到了。
    - `TOKEN_KEY`：可选，默认同 `PHONE_KEY`。
    - `ALLOW_DEV_CODE`：开发环境设 `true` 才会在响应里回显验证码，**生产必须不设**。
@@ -44,12 +44,12 @@ tcb fn deploy ledger --dir . --force
      - 自建转发：`SMS_WEBHOOK_URL`（可选 `SMS_WEBHOOK_TOKEN`），会 POST `{ phone, code, purpose }`
 
    签名与模板的申请顺序、文案和审核避坑见 `docs/sms-setup.md`。**签名需要应用已上架或网站已备案**，在那之前用 `ALLOW_DEV_CODE=true` 或 `SMS_WEBHOOK_URL` 过渡，代码不用改。
-4. **建集合与索引**（数据库 → 集合）：
+5. **建集合与索引**（数据库 → Document 编辑器）：
 
 | 集合 | 用途 | 索引 |
 |---|---|---|
 | `accounts` | 账号主体 | 默认 `_id` |
-| `bindings` | 手机号绑定 | `phoneHash`（唯一） |
+| `bindings` | 手机号绑定 | `phoneHash`（普通索引，**不能设唯一**，换绑后旧绑定保留） |
 | `sessions` | 登录态 | `accountId` |
 | `codes` | 验证码 | `phoneHash + createdAt` |
 | `records` | 同步记录 | `accountId + seq`（复合，升序） |
@@ -62,7 +62,7 @@ tcb fn deploy ledger --dir . --force
 网页版在 `index.html` 里加一行即可，客户端代码不用改：
 
 ```html
-<script>window.LEDGER_CLOUD = { endpoint: 'https://xxx.service.tcloudbase.com/ledger' };</script>
+<script>window.LEDGER_CLOUD = { endpoint: 'https://xxx.app.tcloudbase.com/ledger' };</script>
 ```
 
 APK 里改 `android/app/src/main/assets/www/index.html` 同一行（记得先跑 `node scripts/sync-web.js` 前把改动写进源文件，避免被覆盖）。
