@@ -39,6 +39,10 @@ if [ -z "$APK" ]; then
 fi
 
 mkdir -p "$ROOT/dist"
-cp "$APK" "$ROOT/dist/有余-$MODE.apk"
-echo "==> 完成：dist/有余-$MODE.apk"
-ls -lh "$ROOT/dist/有余-$MODE.apk"
+# 产物名带上 build.gradle 里的 versionName，避免每次手动改名
+VERSION="$(grep -o "versionName '[^']*'" "$ROOT/android/app/build.gradle" | head -1 | sed "s/.*'\(.*\)'/\1/")"
+[ -n "$VERSION" ] || VERSION="unknown"
+TARGET="$ROOT/dist/有余-v$VERSION-$MODE.apk"
+cp "$APK" "$TARGET"
+echo "==> 完成：dist/有余-v$VERSION-$MODE.apk"
+ls -lh "$TARGET"
