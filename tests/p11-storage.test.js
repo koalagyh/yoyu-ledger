@@ -68,14 +68,16 @@ function blockLocalStorage() {
         kind: App.db.kind(),
         bannerText: b ? b.textContent : '',
         bannerClass: b ? b.className : '',
+        storageText: App.storageText(),
         pages: document.getElementById('view').innerHTML.length
       };
     });
     assert.strictEqual(r1.kind, 'local', 'IndexedDB 被禁用时应降级到 localStorage');
-    assert.ok(r1.bannerText.includes('localStorage'), '应提示已改用 localStorage');
-    assert.ok(r1.bannerClass.includes('warn'), '降级到 localStorage 属于警告级别');
+    assert.strictEqual(r1.bannerText, '', 'localStorage 也是持久化保存，不应再弹警告条');
+    assert.strictEqual(r1.bannerClass, '', 'localStorage 模式不应出现警告样式');
+    assert.ok(r1.storageText.includes('localStorage'), '存储状态文案仍应说明用的是 localStorage');
     assert.ok(r1.pages > 100, '降级后界面仍应正常渲染');
-    console.log('  ✓ IndexedDB 禁用时降级 localStorage 并提示');
+    console.log('  ✓ IndexedDB 禁用时降级 localStorage，不再弹容量警告');
 
     await page.reload();
     await page.waitForFunction(() => window.__APP_READY__ === true, { timeout: 15000 });

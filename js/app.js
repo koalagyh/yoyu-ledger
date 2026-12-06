@@ -8,12 +8,8 @@
   };
 
   function showStorageNotice() {
-    var kind = App.db.kind();
-    if (kind === 'idb') return;
-    if (kind === 'local') {
-      App.ui.banner('当前环境禁用了 IndexedDB，已改用浏览器 localStorage 保存，数据仍在。容量有限，建议定期导出备份。', 'warn');
-      return;
-    }
+    // localStorage 也是真实持久化，数据刷新后仍在；不再弹「容量有限」的警告打扰用户
+    if (App.db.kind() !== 'memory') return;
     App.ui.banner('当前环境禁止一切本地存储（常见于预览面板的沙箱窗口），数据只存在内存里，刷新就没了。请到文件夹里双击 index.html，用 Chrome / Edge 打开使用。', 'error');
   }
 
