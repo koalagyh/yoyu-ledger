@@ -9,6 +9,20 @@
     return c ? c.name : '未分类';
   }
 
+  var TYPE_TEXT = { expense: '支出', income: '收入', transfer: '转账', loan: '借款' };
+
+  // 大类和小类一起显示：只有小类时补上父类，避免看不出归属
+  function catLabel(t) {
+    var c = App.store.categoryById(t.categoryId);
+    if (!c) return '未分类';
+    if (c.parentId) {
+      var p = App.store.categoryById(c.parentId);
+      return p ? p.name + ' · ' + c.name : c.name;
+    }
+    var sub = t.subCategoryId ? App.store.categoryById(t.subCategoryId) : null;
+    return sub ? c.name + ' · ' + sub.name : c.name;
+  }
+
   // 合并查看时标注这笔流水来自哪个账本
   function ledgerTag(ledgerId) {
     if (App.store.getVisibleLedgerIds().length <= 1) return '';
@@ -66,18 +80,21 @@
       var sign = repay ? (lend ? '+' : '-') : (t.type === 'income' ? '+' : (t.type === 'expense' ? '-' : ''));
       var cls = repay ? (lend ? 'income' : 'expense') : (t.type === 'income' ? 'income' : (t.type === 'expense' ? 'expense' : ''));
       var account = App.store.accountById(t.accountId);
-      var label = categoryName(t.categoryId);
+      var label = catLabel(t);
       if (t.type === 'transfer') label = '转账';
       if (t.type === 'loan') label = (lend ? '借出' : '借入') + (t.counterparty ? ' · ' + t.counterparty : '');
       // 每次部分结算/结清都单独出现在当天流水里，避免只看到借出、看不到还钱
       if (repay) label = '还款' + (t.counterparty ? ' · ' + t.counterparty : '');
+      var typeText = repay ? '还款' : (TYPE_TEXT[t.type] || '');
       var note = t.note ? ' · ' + App.util.escapeHtml(t.note) : '';
       var photo = t.photo ? ' <button class="photo-badge" data-photo="' + t.id + '">凭证</button>' : '';
       var autoTag = (t.autoImported || t.source === 'auto') ? ' <span class="auto-tag">自动</span>' : '';
       return '<div class="tx-row' + (repay ? ' repay-row' : '') + '" data-id="' + t.id + '"' +
         (repay ? ' data-repay="' + t.sourceTxId + '"' : '') + '>' +
         '<div class="tx-main"><div class="tx-cat">' + App.util.escapeHtml(label) + autoTag + note + '</div>' +
-        '<div class="tx-sub">' + App.util.escapeHtml((account || {}).name || '') + ledgerTag(t.ledgerId) + photo + '</div></div>' +
+        '<div class="tx-sub">' + App.util.escapeHtml((account || {}).name || '') +
+          (typeText ? '<span class="tx-type">' + typeText + '</span>' : '') +
+          ledgerTag(t.ledgerId) + photo + '</div></div>' +
         '<div class="tx-amt ' + cls + '">' + sign + App.util.fmtMoney(t.amount) + '</div></div>';
     }).join('');
 
@@ -85,15 +102,18 @@
     var projRows = projected.map(function (t) {
       var sign = t.type === 'income' ? '+' : (t.type === 'expense' ? '-' : '');
       var cls = t.type === 'income' ? 'income' : (t.type === 'expense' ? 'expense' : '');
-      var label = categoryName(t.categoryId);
+      var label = catLabel(t);
       if (t.type === 'transfer') label = '转账';
       if (t.type === 'loan') label = t.loanDirection === 'lend' ? '借出' : '借入';
+      var typeText = TYPE_TEXT[t.type] || '';
       var rule = App.store.getState().recurringRules.find(function (r) { return r.id === t.recurringRuleId; });
       var ruleName = rule ? App.recurring.ruleLabel(rule) : '周期';
       return '<div class="tx-row projected" data-proj="1">' +
         '<div class="tx-main"><div class="tx-cat">' + App.util.escapeHtml(label) + '<span class="proj-tag">预计</span>' +
           (t.note ? ' · ' + App.util.escapeHtml(t.note) : '') + '</div>' +
-        '<div class="tx-sub">' + App.util.escapeHtml(ruleName) + ' · 到期自动入账' + ledgerTag(t.ledgerId) + '</div></div>' +
+        '<div class="tx-sub">' + App.util.escapeHtml(ruleName) + ' · 到期自动入账' +
+          (typeText ? '<span class="tx-type">' + typeText + '</span>' : '') +
+          ledgerTag(t.ledgerId) + '</div></div>' +
         '<div class="tx-amt ' + cls + '">' + sign + App.util.fmtMoney(t.amount) + '</div></div>';
     }).join('');
 

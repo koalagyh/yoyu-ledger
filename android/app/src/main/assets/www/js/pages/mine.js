@@ -24,6 +24,7 @@
       ? new Date(settings.lastBackupAt).toLocaleString('zh-CN') : '还没有备份过';
 
     view.innerHTML =
+      accountCard() +
       '<div class="card"><h3>周期入账计划</h3><div id="rule-list">' + list + '</div></div>' +
       '<div class="card"><h3>账本管理</h3>' +
         '<div class="tx-sub">' + s.ledgers.length + ' 本账本 · 当前' + modeText + '；勾选多本可合并查看</div>' +
@@ -85,7 +86,147 @@
     if (ledger) ledger.onclick = function () { App.pages.ledgers.openPanel(); };
     var bill = view.querySelector('#bill-btn');
     if (bill) bill.onclick = function () { App.pages.billimport && App.pages.billimport.openPanel(); };
+    var account = view.querySelector('#account-btn');
+    if (account) account.onclick = function () { App.pages.account.openPanel(); };
   };
+
+  // 「我的」顶部的账号卡：未登录只给一个入口，登录后显示手机号与同步状态
+  function accountCard() {
+    var st = App.cloud ? App.cloud.status() : { loggedIn: false };
+    if (!st.loggedIn) {
+      return '<div class="card"><h3>账号与同步</h3>' +
+        '<div class="tx-sub">登录后换手机，用同一手机号就能把历史记录拉回来。</div>' +
+        '<button class="btn-ghost" id="account-btn" style="width:100%;margin-top:10px">登录 / 注册</button></div>';
+    }
+    var last = st.lastSyncAt ? new Date(st.lastSyncAt).toLocaleString('zh-CN') : '还没同步过';
+    return '<div class="card"><h3>账号与同步 <span class="muted">' + App.util.escapeHtml(st.maskedPhone) + '</span></h3>' +
+      '<div class="row"><span class="muted">上次同步</span><span>' + App.util.escapeHtml(last) + '</span></div>' +
+      '<div class="row" style="margin-top:6px"><span class="muted">待同步</span><span>' + st.pending + ' 条</span></div>' +
+      '<div class="row" style="margin-top:6px"><span class="muted">云端</span><span>' + App.util.escapeHtml(st.adapterLabel) + '</span></div>' +
+      (st.isRealCloud ? '' : '<div class="tx-sub" style="margin-top:6px">还没配置云环境，账号与同步目前只在本机演练，数据不会离开这台设备。</div>') +
+      '<button class="btn-ghost" id="account-btn" style="width:100%;margin-top:10px">账号设置</button></div>';
+  }
+
+  // 账号弹层：登录 / 注册、立即同步、换绑手机号、退出
+  App.pages.account = {
+    openPanel: function () {
+      var st = App.cloud.status();
+      if (st.loggedIn) return openLoggedIn(st);
+      return openAuth('login');
+    }
+  };
+
+  function openAuth(mode) {
+    var isRegister = mode === 'register';
+    var html =
+      '<div class="tx-sub" style="margin-bottom:10px">' + (isRegister
+        ? '注册后本机账本会自动上传；换手机用同一手机号登录即可拉回。'
+        : '登录后换设备用同一手机号，历史记录自动同步回来。') + '</div>' +
+      '<label class="field"><span>手机号</span><input id="ac-phone" type="tel" inputmode="numeric" maxlength="11" placeholder="11 位手机号"></label>' +
+      '<label class="field"><span>密码</span><input id="ac-pwd" type="password" placeholder="至少 6 位"></label>' +
+      '<button class="btn-primary" id="ac-submit" style="width:100%;margin-top:10px">' + (isRegister ? '注册并登录' : '登录') + '</button>' +
+      '<button class="btn-ghost" id="ac-switch" style="width:100%;margin-top:8px">' +
+        (isRegister ? '已有账号？去登录' : '没有账号？注册一个') + '</button>' +
+      '<div class="tx-sub" id="ac-hint" style="margin-top:8px"></div>';
+
+    App.ui.sheet(isRegister ? '注册账号' : '登录账号', html, function (body, mask) {
+      var hint = body.querySelector('#ac-hint');
+      var btn = body.querySelector('#ac-submit');
+      body.querySelector('#ac-switch').onclick = function () {
+        mask.remove();
+        openAuth(isRegister ? 'login' : 'register');
+      };
+      btn.onclick = function () {
+        var phone = body.querySelector('#ac-phone').value.trim();
+        var pwd = body.querySelector('#ac-pwd').value;
+        btn.disabled = true;
+        hint.textContent = isRegister ? '正在注册…' : '正在登录…';
+        var task = isRegister ? App.cloud.register(phone, pwd) : App.cloud.login(phone, pwd);
+        task.then(function () {
+          hint.textContent = '正在同步…';
+          return App.cloud.syncNow();
+        }).then(function (r) {
+          mask.remove();
+          App.ui.toast('已登录，同步 ' + (r.pushed || 0) + ' 条，拉回 ' + (r.pulled || 0) + ' 条');
+          App.router.go('mine');
+        }).catch(function (e) {
+          btn.disabled = false;
+          hint.textContent = e.message;
+        });
+      };
+    });
+  }
+
+  function openLoggedIn(st) {
+    var last = st.lastSyncAt ? new Date(st.lastSyncAt).toLocaleString('zh-CN') : '还没同步过';
+    var html =
+      '<div class="row"><span class="muted">手机号</span><span>' + App.util.escapeHtml(st.maskedPhone) + '</span></div>' +
+      '<div class="row" style="margin-top:6px"><span class="muted">上次同步</span><span>' + App.util.escapeHtml(last) + '</span></div>' +
+      '<div class="row" style="margin-top:6px"><span class="muted">待同步</span><span id="ac-pending">' + st.pending + ' 条</span></div>' +
+      '<div class="row" style="margin-top:6px"><span class="muted">云端</span><span>' + App.util.escapeHtml(st.adapterLabel) + '</span></div>' +
+      (st.isRealCloud ? '' : '<div class="tx-sub" style="margin-top:6px">当前未配置云环境，同步只在本机演练，数据不会上传。</div>') +
+      '<button class="btn-primary" id="ac-sync" style="width:100%;margin-top:12px">立即同步</button>' +
+      '<button class="btn-ghost" id="ac-rebind" style="width:100%;margin-top:8px">换绑手机号</button>' +
+      '<button class="btn-ghost" id="ac-logout" style="width:100%;margin-top:8px">退出登录</button>' +
+      '<div class="tx-sub" id="ac-hint" style="margin-top:8px">退出登录不会删除本机账本，只是不再往云端同步。</div>';
+
+    App.ui.sheet('账号与同步', html, function (body, mask) {
+      var hint = body.querySelector('#ac-hint');
+      var syncBtn = body.querySelector('#ac-sync');
+      syncBtn.onclick = function () {
+        syncBtn.disabled = true;
+        hint.textContent = '正在同步…';
+        App.cloud.syncNow().then(function (r) {
+          syncBtn.disabled = false;
+          hint.textContent = '同步完成：上传 ' + r.pushed + ' 条，拉回 ' + r.pulled + ' 条';
+          body.querySelector('#ac-pending').textContent = App.cloud.status().pending + ' 条';
+          App.router.go('mine');
+        }).catch(function (e) {
+          syncBtn.disabled = false;
+          hint.textContent = '同步失败：' + e.message;
+        });
+      };
+      body.querySelector('#ac-rebind').onclick = function () { mask.remove(); openRebind(); };
+      body.querySelector('#ac-logout').onclick = function () {
+        App.cloud.logout().then(function () {
+          mask.remove();
+          App.ui.toast('已退出登录，本机账本保留');
+          App.router.go('mine');
+        });
+      };
+    });
+  }
+
+  function openRebind() {
+    var html =
+      '<div class="tx-sub" style="margin-bottom:10px">换绑只改手机号，账号和历史记录都不动。换完后用新手机号登录。</div>' +
+      '<label class="field"><span>新手机号</span><input id="rb-phone" type="tel" inputmode="numeric" maxlength="11" placeholder="11 位手机号"></label>' +
+      '<button class="btn-ghost" id="rb-send" style="width:100%;margin-top:6px">发送验证码</button>' +
+      '<label class="field"><span>验证码</span><input id="rb-code" inputmode="numeric" maxlength="6" placeholder="6 位验证码"></label>' +
+      '<button class="btn-primary" id="rb-submit" style="width:100%;margin-top:10px">确认换绑</button>' +
+      '<div class="tx-sub" id="rb-hint" style="margin-top:8px"></div>';
+
+    App.ui.sheet('换绑手机号', html, function (body, mask) {
+      var hint = body.querySelector('#rb-hint');
+      body.querySelector('#rb-send').onclick = function () {
+        var phone = body.querySelector('#rb-phone').value.trim();
+        App.cloud.requestCode(phone, 'bind').then(function (r) {
+          // 演练模式没有短信通道，直接把验证码显示出来
+          hint.textContent = r.devCode ? '演练模式验证码：' + r.devCode : '验证码已发送';
+          if (r.devCode) body.querySelector('#rb-code').value = r.devCode;
+        }).catch(function (e) { hint.textContent = e.message; });
+      };
+      body.querySelector('#rb-submit').onclick = function () {
+        var phone = body.querySelector('#rb-phone').value.trim();
+        var code = body.querySelector('#rb-code').value.trim();
+        App.cloud.bindPhone(phone, code).then(function () {
+          mask.remove();
+          App.ui.toast('已换绑，下次用 ' + App.cloud.maskPhone(phone) + ' 登录');
+          App.router.go('mine');
+        }).catch(function (e) { hint.textContent = e.message; });
+      };
+    });
+  }
 
   // 账本管理：独立模块。勾选多本 = 合并查看（金额相加、标注来源）
   App.pages.ledgers = {
