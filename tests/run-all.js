@@ -51,7 +51,8 @@ const tests = [
   'p46-cloud-batch.test.js',
   'p47-legal.test.js',
   'p48-code-login.test.js',
-  'p49-deploy-config.test.js'
+  'p49-deploy-config.test.js',
+  'p50-http-e2e.test.js'
 ];
 
 let failed = 0;

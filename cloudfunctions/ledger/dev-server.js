@@ -15,6 +15,8 @@ const { createMemoryStore } = require('./lib/store-memory');
 
 const PORT = Number(process.env.PORT || 8787);
 const PHONE_KEY = process.env.PHONE_KEY || 'a'.repeat(64);
+// 联调时把发码间隔调小，才能连着走「换设备登录」；生产走默认 60 秒
+const CODE_INTERVAL_MS = Number(process.env.CODE_INTERVAL_MS || 60 * 1000);
 
 const router = createRouter({
   store: createMemoryStore(),
@@ -23,7 +25,8 @@ const router = createRouter({
     phoneKey: PHONE_KEY,
     tokenKey: PHONE_KEY,
     allowDevCode: true,
-    requireCodeForRegister: true
+    requireCodeForRegister: true,
+    codeIntervalMs: CODE_INTERVAL_MS
   }
 });
 
