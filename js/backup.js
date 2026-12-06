@@ -70,7 +70,6 @@
             ? '已在新窗口打开。请在新窗口进入「我的 → 备份与恢复 → 导出备份文件」，会直接弹出保存位置。'
             : '浏览器拦截了新窗口。请把地址栏里的 index.html 复制到 Chrome / Edge 新标签页打开，再导出。';
         };
-        body.querySelector('#sv-copy').onclick = copy;
         body.querySelector('#sv-copy-btn').onclick = copy;
         body.querySelector('#sv-download').onclick = function () {
           var url = URL.createObjectURL(blob);
