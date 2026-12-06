@@ -283,7 +283,8 @@
     if (d.type === 'loan' && (loanAction === 'partial' || loanAction === 'settled')) {
       var acc = d.loanAccountId ? App.store.accountById(d.loanAccountId) : App.loans.findAccount(d.counterparty, ledger);
       if (!acc) return App.ui.toast('还没有这个人的借款，请先记一笔借出', 'error');
-      var chainPay = loanAction === 'settled' ? App.loans.settleAccount(acc.id) : App.loans.repayAccount(acc.id, d.amount);
+      var chainPay = loanAction === 'settled' ? App.loans.settleAccount(acc.id, d.date)
+        : App.loans.repayAccount(acc.id, d.amount, d.date);
       chainPay.then(function (left) {
         if (Array.isArray(left)) left = 0;
         if (currentSheet) { currentSheet.remove(); currentSheet = null; }

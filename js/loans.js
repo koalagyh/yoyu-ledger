@@ -50,6 +50,39 @@
     }, 0);
   }
 
+  // 结算日期：记账页选了哪天就记到哪天，没填则按今天
+  function repayDate(dateStr) {
+    var s = norm(dateStr);
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : App.util.dateStr();
+  }
+
+  // 每次还款都生成一条「还款流水」（只是展示，不重复记资金账户余额）
+  function repaymentFlow(day) {
+    var loans = App.store.visible(function (t) { return t.type === 'loan'; }, 'transactions');
+    var rows = [];
+    loans.forEach(function (t) {
+      (t.repayments || []).forEach(function (r) {
+        var at = Number(r.at || 0);
+        var date = r.date || (at ? App.util.dateStr(new Date(at)) : t.date);
+        if (day && date !== day) return;
+        rows.push({
+          id: t.id + '-repay-' + (r.id || r.at),
+          sourceTxId: t.id,
+          type: 'loanRepay',
+          loanDirection: t.loanDirection,
+          counterparty: t.counterparty,
+          amount: Math.abs(Number(r.amount || 0)),
+          date: date,
+          time: r.time || (at ? App.util.timeStr(new Date(at)) : (t.time || '')),
+          accountId: t.accountId,
+          ledgerId: t.ledgerId,
+          note: r.note || '部分还款'
+        });
+      });
+    });
+    return rows;
+  }
+
   // 一笔借款还剩多少没还（部分结算后逐次减少）
   function outstanding(t) {
     if (!t || t.type !== 'loan' || t.loanStatus === 'settled') return 0;
@@ -71,16 +104,22 @@
   }
 
   // 部分结算：本次还多少，未结清金额就减多少
-  function partialRepay(txId, amount) {
+  function partialRepay(txId, amount, dateStr) {
     var t = App.store.getState().transactions.find(function (x) { return x.id === txId; });
     if (!t || t.type !== 'loan') return Promise.reject(new Error('找不到这笔借款'));
     var left = outstanding(t);
     amount = Math.round(Number(amount || 0));
     if (!(amount > 0)) return Promise.reject(new Error('请输入本次还款金额'));
     if (amount > left) return Promise.reject(new Error('本次还款不能超过未结清金额 ' + App.util.fmtMoney(left)));
-    var repayments = (t.repayments || []).concat([{ id: App.util.uid(), amount: amount, at: Date.now() }]);
-    var next = Object.assign({}, t, { repayments: repayments, updatedAt: Date.now() });
-    if (sumRepaid(next) >= Math.abs(Number(t.amount || 0))) next.loanStatus = 'settled';
+    var now = Date.now();
+    var item = { id: App.util.uid(), amount: amount, at: now,
+      date: repayDate(dateStr), time: App.util.timeStr(new Date(now)), note: '部分还款' };
+    var repayments = (t.repayments || []).concat([item]);
+    var next = Object.assign({}, t, { repayments: repayments, updatedAt: now });
+    if (sumRepaid(next) >= Math.abs(Number(t.amount || 0))) {
+      next.loanStatus = 'settled';
+      item.note = '结清还款';
+    }
     return App.store.save('transactions', next)
       .then(function () { return moveMoney(t, amount, -1); })
       .then(function () { return recomputeAll(); })
@@ -88,23 +127,23 @@
   }
 
   // 已结清：不用填金额，一次还清剩余部分
-  function fullRepay(txId) {
+  function fullRepay(txId, dateStr) {
     var t = App.store.getState().transactions.find(function (x) { return x.id === txId; });
     if (!t) return Promise.resolve(null);
     var left = outstanding(t);
     if (!left) return Promise.resolve(t);
-    return partialRepay(txId, left);
+    return partialRepay(txId, left, dateStr);
   }
 
-  // 未结清：撤销最近一次结算，恢复这笔借款（金额就是本次借的钱）
+  // 撤销最近一次结算：无论是否已全部结清，都退掉最后一笔还款流水
   function reopen(txId) {
     var t = App.store.getState().transactions.find(function (x) { return x.id === txId; });
     if (!t || t.type !== 'loan') return Promise.resolve(null);
-    if (t.loanStatus !== 'settled') return Promise.resolve(t);
     var list = (t.repayments || []).slice();
     var last = list.pop();
-    var amount = last ? Math.abs(Number(last.amount || 0)) : Math.abs(Number(t.amount || 0));
-    var next = Object.assign({}, t, { repayments: last ? list : [], loanStatus: 'open', updatedAt: Date.now() });
+    if (!last) return Promise.resolve(t);
+    var amount = Math.abs(Number(last.amount || 0));
+    var next = Object.assign({}, t, { repayments: list, loanStatus: 'open', updatedAt: Date.now() });
     return App.store.save('transactions', next)
       .then(function () { return moveMoney(t, amount, 1); })
       .then(function () { return recomputeAll(); })
@@ -112,10 +151,10 @@
   }
 
   // 兼容原来的「点流水切换结清」入口
-  function toggleStatus(txId) {
+  function toggleStatus(txId, dateStr) {
     var t = App.store.getState().transactions.find(function (x) { return x.id === txId; });
     if (!t) return Promise.resolve(null);
-    return t.loanStatus === 'settled' ? reopen(txId) : fullRepay(txId);
+    return t.loanStatus === 'settled' ? reopen(txId) : fullRepay(txId, dateStr);
   }
 
   // 记账页选「部分结算 / 已结清」时用：按对方借款账户的未结清借款依次处理
@@ -126,22 +165,22 @@
       .sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
   }
 
-  function repayAccount(accountId, amount) {
+  function repayAccount(accountId, amount, dateStr) {
     var left = Math.round(Number(amount || 0));
     var chain = openTxsOf(accountId).reduce(function (p, t) {
       return p.then(function () {
         if (left <= 0) return null;
         var pay = Math.min(left, outstanding(t));
         left -= pay;
-        return partialRepay(t.id, pay);
+        return partialRepay(t.id, pay, dateStr);
       });
     }, Promise.resolve());
     return chain.then(function () { return left; });
   }
 
-  function settleAccount(accountId) {
+  function settleAccount(accountId, dateStr) {
     return openTxsOf(accountId).reduce(function (p, t) {
-      return p.then(function () { return fullRepay(t.id); });
+      return p.then(function () { return fullRepay(t.id, dateStr); });
     }, Promise.resolve());
   }
 
@@ -160,6 +199,6 @@
   }
 
   App.loans = { loanAccounts, findAccount, ensureAccount, relatedTxs, outstanding, sumRepaid,
-    partialRepay, fullRepay, reopen, toggleStatus, openTxsOf, repayAccount, settleAccount,
+    repaymentFlow, partialRepay, fullRepay, reopen, toggleStatus, openTxsOf, repayAccount, settleAccount,
     balanceFor, recompute, recomputeAll };
 })(window.App = window.App || {});

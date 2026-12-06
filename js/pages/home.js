@@ -61,15 +61,20 @@
     var rows = s.transactions.slice().sort(function (a, b) {
       return (b.time || '').localeCompare(a.time || '');
     }).map(function (t) {
-      var sign = t.type === 'income' ? '+' : (t.type === 'expense' ? '-' : '');
-      var cls = t.type === 'income' ? 'income' : (t.type === 'expense' ? 'expense' : '');
+      var repay = t.type === 'loanRepay';
+      var lend = t.loanDirection === 'lend';
+      var sign = repay ? (lend ? '+' : '-') : (t.type === 'income' ? '+' : (t.type === 'expense' ? '-' : ''));
+      var cls = repay ? (lend ? 'income' : 'expense') : (t.type === 'income' ? 'income' : (t.type === 'expense' ? 'expense' : ''));
       var account = App.store.accountById(t.accountId);
       var label = categoryName(t.categoryId);
       if (t.type === 'transfer') label = '转账';
-      if (t.type === 'loan') label = (t.loanDirection === 'lend' ? '借出' : '借入') + (t.counterparty ? ' · ' + t.counterparty : '');
+      if (t.type === 'loan') label = (lend ? '借出' : '借入') + (t.counterparty ? ' · ' + t.counterparty : '');
+      // 每次部分结算/结清都单独出现在当天流水里，避免只看到借出、看不到还钱
+      if (repay) label = '还款' + (t.counterparty ? ' · ' + t.counterparty : '');
       var note = t.note ? ' · ' + App.util.escapeHtml(t.note) : '';
       var photo = t.photo ? ' <button class="photo-badge" data-photo="' + t.id + '">凭证</button>' : '';
-      return '<div class="tx-row" data-id="' + t.id + '">' +
+      return '<div class="tx-row' + (repay ? ' repay-row' : '') + '" data-id="' + t.id + '"' +
+        (repay ? ' data-repay="' + t.sourceTxId + '"' : '') + '>' +
         '<div class="tx-main"><div class="tx-cat">' + App.util.escapeHtml(label) + note + '</div>' +
         '<div class="tx-sub">' + App.util.escapeHtml((account || {}).name || '') + ledgerTag(t.ledgerId) + photo + '</div></div>' +
         '<div class="tx-amt ' + cls + '">' + sign + App.util.fmtMoney(t.amount) + '</div></div>';
@@ -157,6 +162,7 @@
       var row = e.target.closest('.tx-row');
       if (!row) return;
       if (row.classList.contains('projected')) return App.ui.toast('这是周期账的预计流水，到期后会自动入账');
+      if (row.hasAttribute('data-repay')) return App.ui.toast('这是借款结算流水，点借款账户可以查看这笔借款');
       App.pages.record.openEdit(row.getAttribute('data-id'));
     });
   };

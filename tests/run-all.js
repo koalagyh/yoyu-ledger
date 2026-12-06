@@ -31,7 +31,8 @@ const tests = [
   'p26-voice-fallback.test.js',
   'p27-loan-column.test.js',
   'p28-loan-account.test.js',
-  'p29-partial-repay.test.js'
+  'p29-partial-repay.test.js',
+  'p30-repay-flow.test.js'
 ];
 
 let failed = 0;

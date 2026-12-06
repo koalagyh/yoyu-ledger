@@ -25,7 +25,9 @@
   }
 
   function daySummary(dateStr) {
-    var txs = visibleTransactions().filter(function (t) { return t.date === dateStr; });
+    // 借款的部分/全部还款也作为流水展示，但资金账户余额已在结算时调整，这里不能再算一次收支
+    var repayments = App.loans && App.loans.repaymentFlow ? App.loans.repaymentFlow(dateStr) : [];
+    var txs = visibleTransactions().filter(function (t) { return t.date === dateStr; }).concat(repayments);
     var income = 0, expense = 0;
     txs.forEach(function (t) {
       if (t.type === 'income') income += Number(t.amount || 0);
