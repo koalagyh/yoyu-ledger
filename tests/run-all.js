@@ -13,7 +13,16 @@ const tests = [
   'p8-billimport.test.js',
   'p9-media.test.js',
   'p10-acceptance.test.js',
-  'p11-storage.test.js'
+  'p11-storage.test.js',
+  'p12-category.test.js',
+  'p13-time.test.js',
+  'p14-picker.test.js',
+  'p15-accounts-edit.test.js',
+  'p16-liability-types.test.js',
+  'p17-modal.test.js',
+  'p18-backup-ux.test.js',
+  'p19-ledgers.test.js',
+  'p20-recurring-calendar.test.js'
 ];
 
 let failed = 0;
