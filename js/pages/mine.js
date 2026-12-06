@@ -123,6 +123,11 @@
         ? '注册后本机账本会自动上传；换手机用同一手机号登录即可拉回。'
         : '登录后换设备用同一手机号，历史记录自动同步回来。') + '</div>' +
       '<label class="field"><span>手机号</span><input id="ac-phone" type="tel" inputmode="numeric" maxlength="11" placeholder="11 位手机号"></label>' +
+      (isRegister
+        ? '<div class="field"><span>验证码</span><div class="row" style="gap:8px">' +
+            '<input id="ac-code" inputmode="numeric" maxlength="6" placeholder="6 位验证码" style="flex:1">' +
+            '<button class="btn-ghost" id="ac-send" style="white-space:nowrap">发送验证码</button></div></div>'
+        : '') +
       '<label class="field"><span>密码</span><input id="ac-pwd" type="password" placeholder="至少 6 位"></label>' +
       '<button class="btn-primary" id="ac-submit" style="width:100%;margin-top:10px">' + (isRegister ? '注册并登录' : '登录') + '</button>' +
       '<button class="btn-ghost" id="ac-switch" style="width:100%;margin-top:8px">' +
@@ -132,16 +137,38 @@
     App.ui.sheet(isRegister ? '注册账号' : '登录账号', html, function (body, mask) {
       var hint = body.querySelector('#ac-hint');
       var btn = body.querySelector('#ac-submit');
+      var sendBtn = body.querySelector('#ac-send');
       body.querySelector('#ac-switch').onclick = function () {
         mask.remove();
         openAuth(isRegister ? 'login' : 'register');
       };
+      if (sendBtn) {
+        sendBtn.onclick = function () {
+          var phone = body.querySelector('#ac-phone').value.trim();
+          sendBtn.disabled = true;
+          hint.textContent = '正在发送验证码…';
+          App.cloud.requestCode(phone, 'register').then(function (r) {
+            // 演练模式没有短信通道，直接把验证码回显出来并填好
+            if (r.devCode) {
+              hint.textContent = '演练模式验证码：' + r.devCode;
+              body.querySelector('#ac-code').value = r.devCode;
+            } else {
+              hint.textContent = '验证码已发送，5 分钟内有效';
+            }
+            sendBtn.disabled = false;
+          }).catch(function (e) {
+            hint.textContent = e.message;
+            sendBtn.disabled = false;
+          });
+        };
+      }
       btn.onclick = function () {
         var phone = body.querySelector('#ac-phone').value.trim();
         var pwd = body.querySelector('#ac-pwd').value;
+        var code = isRegister ? body.querySelector('#ac-code').value.trim() : '';
         btn.disabled = true;
         hint.textContent = isRegister ? '正在注册…' : '正在登录…';
-        var task = isRegister ? App.cloud.register(phone, pwd) : App.cloud.login(phone, pwd);
+        var task = isRegister ? App.cloud.register(phone, pwd, code) : App.cloud.login(phone, pwd);
         task.then(function () {
           hint.textContent = '正在同步…';
           return App.cloud.syncNow();

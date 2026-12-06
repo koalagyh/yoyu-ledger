@@ -29,7 +29,7 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     assert.strictEqual(guest.hasCard, true, '「我的」应有账号与同步卡片');
     assert.ok(guest.btn.includes('登录'), '未登录应显示登录入口');
 
-    // 2) 打开弹层 → 切到注册 → 填手机号密码注册
+    // 2) 打开弹层 → 切到注册 → 发验证码 → 填手机号密码注册
     const reg = await page.evaluate(async () => {
       document.querySelector('#account-btn').click();
       await new Promise(r => setTimeout(r, 200));
@@ -38,17 +38,24 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
       await new Promise(r => setTimeout(r, 200));
       const regTitle = (document.querySelector('.sheet-head span') || {}).textContent || '';
       document.querySelector('#ac-phone').value = '13700137000';
+      // 注册必须先拿验证码，演练模式会自动回填
+      document.querySelector('#ac-send').click();
+      await new Promise(r => setTimeout(r, 300));
+      const codeHint = (document.querySelector('#ac-hint') || {}).textContent || '';
+      const code = (document.querySelector('#ac-code') || {}).value || '';
       document.querySelector('#ac-pwd').value = 'abc123';
       document.querySelector('#ac-submit').click();
       await new Promise(r => setTimeout(r, 900));
       return {
-        sheetTitle, regTitle,
+        sheetTitle, regTitle, codeHint, code,
         sheetGone: !document.querySelector('.sheet-mask'),
         text: document.body.textContent
       };
     });
     assert.ok(reg.sheetTitle.includes('登录'), '首次应打开登录弹层');
     assert.ok(reg.regTitle.includes('注册'), '应能切到注册');
+    assert.ok(reg.codeHint.includes('验证码'), '注册应能发送验证码：' + reg.codeHint);
+    assert.ok(/^\d{6}$/.test(reg.code), '验证码应自动回填：' + reg.code);
     assert.strictEqual(reg.sheetGone, true, '注册成功后弹层应关闭');
     assert.ok(reg.text.includes('137****7000'), '登录后应显示脱敏手机号');
     assert.ok(reg.text.includes('本机演练'), '未配置云环境时应如实提示只在本机演练');

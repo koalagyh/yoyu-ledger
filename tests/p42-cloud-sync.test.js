@@ -24,7 +24,8 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
 
     // 1) 注册 + 记一笔 + 首次同步
     const first = await page.evaluate(async () => {
-      const s = await App.cloud.register('13800138000', 'abc123');
+      const c = await App.cloud.requestCode('13800138000', 'register');
+      const s = await App.cloud.register('13800138000', 'abc123', c.devCode);
       const st = App.store.getState();
       const accountId = st.accounts[0].id;
       await App.store.save('transactions', {
@@ -112,12 +113,17 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     });
     assert.ok(bad.includes('不对'), '密码错误应被拒绝');
 
-    // 6) 手机号格式校验
+    // 6) 手机号格式校验 / 注册必须带验证码
     const badPhone = await page.evaluate(async () => {
-      try { await App.cloud.register('123', 'abc123'); return 'no-error'; }
+      try { await App.cloud.register('123', 'abc123', '123456'); return 'no-error'; }
       catch (e) { return e.message; }
     });
     assert.ok(badPhone.includes('11 位手机号'), '手机号格式应校验');
+    const noCode = await page.evaluate(async () => {
+      try { await App.cloud.register('13500135000', 'abc123'); return 'no-error'; }
+      catch (e) { return e.message; }
+    });
+    assert.ok(noCode.includes('验证码'), '注册不带验证码应被拒绝：' + noCode);
 
     assert.deepStrictEqual(errors, [], '不应有异常: ' + errors.join(','));
     await ctx.close();
