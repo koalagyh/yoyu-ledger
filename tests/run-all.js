@@ -30,7 +30,8 @@ const tests = [
   'p25-month-projected.test.js',
   'p26-voice-fallback.test.js',
   'p27-loan-column.test.js',
-  'p28-loan-account.test.js'
+  'p28-loan-account.test.js',
+  'p29-partial-repay.test.js'
 ];
 
 let failed = 0;
