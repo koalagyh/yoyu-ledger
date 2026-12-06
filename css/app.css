@@ -14,7 +14,15 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); }
 #app { max-width: 480px; margin: 0 auto; min-height: 100vh; padding-bottom: 60px; background: var(--bg); }
-#view { padding: 12px; }
+#view { padding: 46px 12px 12px; }
+.ledger-toggle { position: fixed; top: 9px; right: 10px; z-index: 40; border: 1px solid var(--border); background: var(--card); color: var(--muted-text); font-size: 11px; padding: 5px 10px; border-radius: 999px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.ledger-toggle.merged { color: var(--accent); border-color: var(--accent); background: #e0e7ff; }
+@media (min-width: 520px) { .ledger-toggle { right: calc(50% - 232px); } }
+.ledger-tag { display: inline-block; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--bg); color: var(--muted-text); margin-left: 4px; }
+.ledger-tag.self { background: #e0e7ff; color: var(--accent); }
+.ledger-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.ledger-row:last-child { border-bottom: 0; }
+.ledger-info { flex: 1; font-size: 13px; }
 #bottom-nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; height: 56px; background: var(--card); border-top: 1px solid var(--border); display: flex; z-index: 10; }
 .nav-item { flex: 1; border: 0; background: transparent; font-size: 13px; color: var(--muted-text); cursor: pointer; }
 .nav-item.active { color: var(--accent); font-weight: 600; }

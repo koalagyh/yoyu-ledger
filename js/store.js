@@ -16,6 +16,9 @@
     var names = App.db.STORES;
     return Promise.all(names.map(function (n) { return App.db.getAll(n); })).then(function (arrays) {
       names.forEach(function (n, i) { state[n] = n === 'settings' ? (arrays[i][0] || null) : arrays[i]; });
+      // 主键是 UUID，读出来是按字符串排序的；账本按创建时间排，保证「我的账本」在最前
+      state.ledgers.sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+      state.accounts.sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
       if (!state.ledgers.length) return seed();
       if (!state.settings) state.settings = App.model.createDefaultSettings(state.ledgers[0].id);
       return migrateLiabilitySign().then(function () { return state; });
@@ -79,7 +82,11 @@
 
   function getVisibleLedgerIds() {
     if (!state.settings) return [];
-    if (state.settings.viewMode === 'merged') return state.ledgers.map(function (l) { return l.id; });
+    if (state.settings.viewMode === 'merged') {
+      var sel = state.settings.selectedLedgerIds;
+      if (sel && sel.length) return sel;
+      return [state.settings.activeLedgerId];
+    }
     return [state.settings.activeLedgerId];
   }
 

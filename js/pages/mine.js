@@ -22,7 +22,8 @@
         App.util.escapeHtml(App.storageText ? App.storageText() : '未知') + '</span></div>' +
         (App.db.kind() === 'memory' ? '<div class="tx-sub" style="margin-top:6px">当前数据不会保存，请改用 Chrome / Edge 直接打开 index.html。</div>' : '') +
       '</div>' +
-      '<div class="card"><button class="btn-ghost" id="backup-btn" style="width:100%">备份与恢复</button>' +
+      '<div class="card"><button class="btn-ghost" id="ledger-btn" style="width:100%">账本管理</button>' +
+      '<button class="btn-ghost" id="backup-btn" style="width:100%;margin-top:8px">备份与恢复</button>' +
       '<button class="btn-ghost" id="bill-btn" style="width:100%;margin-top:8px">账单导入</button></div>';
 
     view.querySelectorAll('[data-toggle]').forEach(function (b) {
@@ -52,7 +53,68 @@
     });
     var backup = view.querySelector('#backup-btn');
     if (backup) backup.onclick = function () { App.pages.backup && App.pages.backup.openPanel(); };
+    var ledger = view.querySelector('#ledger-btn');
+    if (ledger) ledger.onclick = function () { App.pages.ledgers.openPanel(); };
     var bill = view.querySelector('#bill-btn');
     if (bill) bill.onclick = function () { App.pages.billimport && App.pages.billimport.openPanel(); };
+  };
+
+  // 账本管理：独立模块。勾选多本 = 合并查看（金额相加、标注来源）
+  App.pages.ledgers = {
+    openPanel: function () {
+      var state = App.store.getState();
+      var settings = state.settings || {};
+      var visible = App.store.getVisibleLedgerIds();
+      var merged = settings.viewMode === 'merged';
+      var rows = state.ledgers.map(function (l) {
+        var checked = visible.indexOf(l.id) >= 0;
+        var txCount = state.transactions.filter(function (t) { return t.ledgerId === l.id; }).length;
+        var accCount = state.accounts.filter(function (a) { return a.ledgerId === l.id && !a.archived; }).length;
+        return '<label class="ledger-row">' +
+          '<input type="checkbox" data-ledger-check="' + l.id + '"' + (checked ? ' checked' : '') + '>' +
+          '<div class="ledger-info"><div>' + App.util.escapeHtml(l.name) +
+            (l.source === 'imported' ? ' <span class="ledger-tag">导入</span>' : '') +
+            (l.id === settings.activeLedgerId ? ' <span class="ledger-tag self">当前</span>' : '') +
+          '</div><div class="tx-sub">' + accCount + ' 个账户 · ' + txCount + ' 笔流水</div></div></label>';
+      }).join('');
+
+      var html =
+        '<div class="tx-sub" style="margin-bottom:10px">勾选多个账本即合并查看：账户余额与收支会相加，每条记录会标注来自哪个账本。右上角按钮可随时切换「只看自己 / 合并」。</div>' +
+        '<div class="card">' + (rows || '<div class="empty">还没有账本</div>') + '</div>' +
+        '<div class="row" style="margin-bottom:8px"><span class="muted">当前视图</span><span id="lg-mode">' +
+          (merged ? '合并 ' + visible.length + ' 本' : '只看自己') + '</span></div>' +
+        '<button class="btn-ghost" id="lg-import" style="width:100%">导入他人账本（.json 备份文件）</button>';
+
+      App.ui.sheet('账本管理', html, function (body, mask) {
+        body.querySelectorAll('[data-ledger-check]').forEach(function (cb) {
+          cb.onchange = async function () {
+            var ids = Array.prototype.map.call(body.querySelectorAll('[data-ledger-check]:checked'), function (c) {
+              return c.getAttribute('data-ledger-check');
+            });
+            if (!ids.length) { cb.checked = true; return App.ui.toast('至少保留一个账本', 'error'); }
+            var patch = { selectedLedgerIds: ids, viewMode: ids.length > 1 ? 'merged' : 'split' };
+            if (ids.length === 1) patch.activeLedgerId = ids[0];
+            await App.store.saveSettings(patch);
+            mask.remove();
+            App.router.go('mine');
+            App.pages.ledgers.openPanel();
+          };
+        });
+        body.querySelector('#lg-import').onclick = function () {
+          var inp = document.createElement('input');
+          inp.type = 'file'; inp.accept = '.json,application/json';
+          inp.onchange = function () {
+            var f = inp.files[0]; if (!f) return;
+            App.backup.readFile(f).then(function (p) { return App.backup.importLedger(p); }).then(function (l) {
+              App.ui.toast('已导入账本：' + l.name);
+              mask.remove();
+              App.router.go('mine');
+              App.pages.ledgers.openPanel();
+            }).catch(function (e) { App.ui.toast('导入失败：' + e.message, 'error'); });
+          };
+          inp.click();
+        };
+      });
+    }
   };
 })(window.App = window.App || {});

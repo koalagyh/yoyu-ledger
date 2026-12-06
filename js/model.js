@@ -77,6 +77,7 @@
   function createDefaultSettings(ledgerId) {
     return { id: 'settings', activeLedgerId: ledgerId, viewMode: 'split', baseCurrency: 'CNY',
       lastOpenedDate: App.util.dateStr(),
+      selectedLedgerIds: [ledgerId],
       accountTypes: ACCOUNT_TYPES.map(function (t) { return { id: t.id, name: t.name }; }),
       liabilitySignV2: true };
   }

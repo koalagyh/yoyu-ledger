@@ -98,6 +98,8 @@ function check(name, fn) { try { fn(); checks.push({ name, ok: true }); } catch 
 
       await App.backup.importLedger(JSON.parse(snapshot));
       out.multiLedger = App.store.getState().ledgers.length === 2;
+      // 合并视图由账本管理的多选决定
+      await App.store.saveSettings({ selectedLedgerIds: App.store.getState().ledgers.map(l => l.id) });
       await App.backup.setViewMode('merged');
       out.merged = App.store.getVisibleLedgerIds().length === 2;
       await App.backup.setViewMode('split');

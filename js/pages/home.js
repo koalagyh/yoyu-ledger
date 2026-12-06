@@ -9,6 +9,13 @@
     return c ? c.name : '未分类';
   }
 
+  // 合并查看时标注这笔流水来自哪个账本
+  function ledgerTag(ledgerId) {
+    if (App.store.getVisibleLedgerIds().length <= 1) return '';
+    var l = App.store.getState().ledgers.find(function (x) { return x.id === ledgerId; });
+    return l ? '<span class="ledger-tag">' + App.util.escapeHtml(l.name) + '</span>' : '';
+  }
+
   function renderCalendar() {
     var first = new Date(curYear, curMonth, 1);
     var startDow = (first.getDay() + 6) % 7;
@@ -47,7 +54,7 @@
       var photo = t.photo ? ' <button class="photo-badge" data-photo="' + t.id + '">凭证</button>' : '';
       return '<div class="tx-row" data-id="' + t.id + '">' +
         '<div class="tx-main"><div class="tx-cat">' + App.util.escapeHtml(label) + note + '</div>' +
-        '<div class="tx-sub">' + App.util.escapeHtml((account || {}).name || '') + photo + '</div></div>' +
+        '<div class="tx-sub">' + App.util.escapeHtml((account || {}).name || '') + ledgerTag(t.ledgerId) + photo + '</div></div>' +
         '<div class="tx-amt ' + cls + '">' + sign + App.util.fmtMoney(t.amount) + '</div></div>';
     }).join('');
   }

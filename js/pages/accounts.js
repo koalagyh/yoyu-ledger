@@ -33,8 +33,13 @@
       group.forEach(function (a) {
         var sub = a.currency + (a.currency !== 'CNY' ? ' ≈ ' + App.util.fmtMoney(a.balance * App.store.rateOf(a.currency)) : '');
         if (a.type === 'liability') sub = '欠款 · ' + sub;
+        var tag = '';
+        if (App.store.getVisibleLedgerIds().length > 1) {
+          var lg = App.store.getState().ledgers.find(function (x) { return x.id === a.ledgerId; });
+          if (lg) tag = ' <span class="ledger-tag">' + App.util.escapeHtml(lg.name) + '</span>';
+        }
         html += '<div class="acc-row" data-acc="' + a.id + '"><div><div>' + App.util.escapeHtml(a.name) + '</div>' +
-          '<div class="tx-sub">' + App.util.escapeHtml(sub) + '</div></div>' +
+          '<div class="tx-sub">' + App.util.escapeHtml(sub) + tag + '</div></div>' +
           '<div class="acc-balance' + (Number(a.balance) < 0 ? ' expense' : '') + '">' + App.util.fmtMoney(a.balance, { currency: a.currency }) + '</div></div>';
       });
       html += '</div>';

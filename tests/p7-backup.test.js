@@ -37,6 +37,9 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
       const importedTx = App.store.getState().transactions.filter(t => t.ledgerId === imported.id);
 
       // 视图切换
+      // 合并视图现在由「账本管理」的多选决定：勾选全部账本
+      const allIds = App.store.getState().ledgers.map(l => l.id);
+      await App.store.saveSettings({ selectedLedgerIds: allIds });
       await App.backup.setViewMode('merged');
       const mergedIds = App.store.getVisibleLedgerIds().length;
       await App.backup.setViewMode('split');
