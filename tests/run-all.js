@@ -35,7 +35,8 @@ const tests = [
   'p30-repay-flow.test.js',
   'p31-close-autosave.test.js',
   'p32-backup-file.test.js',
-  'p33-v2-data.test.js'
+  'p33-v2-data.test.js',
+  'p34-autobook.test.js'
 ];
 
 let failed = 0;

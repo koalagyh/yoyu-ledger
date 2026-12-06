@@ -134,3 +134,8 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .rank-row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
 .rank-row:last-child { border-bottom: 0; }
 .photo-badge { background: #e0e7ff; color: var(--accent); border: 0; border-radius: 4px; font-size: 10px; padding: 1px 5px; cursor: pointer; }
+.auto-tag { display: inline-block; font-size: 10px; line-height: 1.4; padding: 0 4px; border-radius: 4px; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; margin-left: 4px; vertical-align: 1px; }
+.switch-row { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted-text); }
+.auto-draft { border-color: #bfdbfe; background: #f8fbff; }
+.auto-draft .field { margin-bottom: 8px; }
+.auto-draft .rec-tools { margin: 8px 0 0; }

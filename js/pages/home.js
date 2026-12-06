@@ -73,9 +73,10 @@
       if (repay) label = '还款' + (t.counterparty ? ' · ' + t.counterparty : '');
       var note = t.note ? ' · ' + App.util.escapeHtml(t.note) : '';
       var photo = t.photo ? ' <button class="photo-badge" data-photo="' + t.id + '">凭证</button>' : '';
+      var autoTag = (t.autoImported || t.source === 'auto') ? ' <span class="auto-tag">自动</span>' : '';
       return '<div class="tx-row' + (repay ? ' repay-row' : '') + '" data-id="' + t.id + '"' +
         (repay ? ' data-repay="' + t.sourceTxId + '"' : '') + '>' +
-        '<div class="tx-main"><div class="tx-cat">' + App.util.escapeHtml(label) + note + '</div>' +
+        '<div class="tx-main"><div class="tx-cat">' + App.util.escapeHtml(label) + autoTag + note + '</div>' +
         '<div class="tx-sub">' + App.util.escapeHtml((account || {}).name || '') + ledgerTag(t.ledgerId) + photo + '</div></div>' +
         '<div class="tx-amt ' + cls + '">' + sign + App.util.fmtMoney(t.amount) + '</div></div>';
     }).join('');

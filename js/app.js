@@ -52,6 +52,8 @@
       window.__APP_READY__ = true;
       if (n > 0) App.ui.toast('已自动记 ' + n + ' 笔周期账');
       showStorageNotice();
+      // APK 套壳注入了 window.NativeLedger 时，支付通知会直接进草稿队列
+      if (App.autobook && App.autobook.bindNative) App.autobook.bindNative();
     }).catch(function (e) {
       document.getElementById('view').innerHTML = '<div class="card">启动失败：' + App.util.escapeHtml(e.message) + '</div>';
       console.error(e);

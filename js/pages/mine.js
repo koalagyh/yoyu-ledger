@@ -28,6 +28,10 @@
       '<div class="card"><h3>账本管理</h3>' +
         '<div class="tx-sub">' + s.ledgers.length + ' 本账本 · 当前' + modeText + '；勾选多本可合并查看</div>' +
         '<button class="btn-ghost" id="ledger-btn" style="width:100%;margin-top:10px">管理账本</button></div>' +
+      '<div class="card"><h3>自动记账 <span class="muted">' +
+        (App.autobook ? App.autobook.pending().length + ' 条待确认' : '') + '</span></h3>' +
+        '<div class="tx-sub">微信/支付宝通知先变成草稿，确认后入账，并标注「自动」</div>' +
+        '<button class="btn-ghost" id="autobook-btn" style="width:100%;margin-top:10px">自动记账设置 / 待确认</button></div>' +
       '<div class="card"><h3>备份与恢复</h3>' +
         '<div class="tx-sub">' + App.util.escapeHtml(lastBackup) + ' · 支持 .json 备份文件</div>' +
         '<button class="btn-ghost" id="backup-btn" style="width:100%;margin-top:10px">导出 / 恢复</button></div>' +
@@ -60,6 +64,8 @@
         });
       };
     });
+    var autobook = view.querySelector('#autobook-btn');
+    if (autobook) autobook.onclick = function () { App.pages.autobook && App.pages.autobook.openPanel(); };
     var backup = view.querySelector('#backup-btn');
     if (backup) backup.onclick = function () { App.pages.backup && App.pages.backup.openPanel(); };
     var ledger = view.querySelector('#ledger-btn');
