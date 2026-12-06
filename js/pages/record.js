@@ -113,7 +113,6 @@
     h += '<label class="field"><span>金额（元）</span><input id="f-amount" type="number" step="0.01" min="0" value="' +
       (d.amount ? App.util.toYuan(d.amount).toFixed(2) : '') + '" placeholder="0.00"></label>';
     h += '<label class="field"><span>日期</span><input id="f-date" type="date" value="' + d.date + '"></label>';
-    h += '<label class="field"><span>时间</span><input id="f-time" type="time" value="' + d.time + '"></label>';
     h += '<label class="field"><span>备注</span><input id="f-note" value="' + App.util.escapeHtml(d.note) + '" placeholder="选填"></label>';
     h += '<div class="rec-tools">' +
       '<button id="f-photo">拍照凭证</button><button id="f-voice">语音输入</button>' +
@@ -177,7 +176,8 @@
     function sync() {
       d.amount = App.util.toCents(container.querySelector('#f-amount').value);
       d.date = container.querySelector('#f-date').value;
-      d.time = container.querySelector('#f-time').value;
+      var tm = container.querySelector('#f-time');
+      if (tm) d.time = tm.value;
       d.note = container.querySelector('#f-note').value;
       var acc = container.querySelector('#f-account');
       if (acc) d.accountId = acc.value;

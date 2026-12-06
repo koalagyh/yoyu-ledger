@@ -47,7 +47,7 @@
       var photo = t.photo ? ' <button class="photo-badge" data-photo="' + t.id + '">凭证</button>' : '';
       return '<div class="tx-row" data-id="' + t.id + '">' +
         '<div class="tx-main"><div class="tx-cat">' + App.util.escapeHtml(label) + note + '</div>' +
-        '<div class="tx-sub">' + App.util.escapeHtml((account || {}).name || '') + ' · ' + (t.time || '') + photo + '</div></div>' +
+        '<div class="tx-sub">' + App.util.escapeHtml((account || {}).name || '') + photo + '</div></div>' +
         '<div class="tx-amt ' + cls + '">' + sign + App.util.fmtMoney(t.amount) + '</div></div>';
     }).join('');
   }
