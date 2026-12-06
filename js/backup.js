@@ -13,16 +13,67 @@
     return payload;
   }
 
+  function markBackup() {
+    return App.store.saveSettings({ lastBackupAt: Date.now() });
+  }
+
+  // 是否优先使用「另存为」对话框让用户选位置（测试环境可关掉，走普通下载）
+  var pickerEnabled = true;
+
+  // 导出：优先让用户自己选保存位置；浏览器不支持时走普通下载，并明确告知去哪儿找
   function download() {
     var payload = exportData();
-    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = '账本备份-' + App.util.dateStr() + '.json';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    var json = JSON.stringify(payload, null, 2);
+    var name = '账本备份-' + App.util.dateStr() + '.json';
+    var blob = new Blob([json], { type: 'application/json' });
+
+    function plainDownload() {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      markBackup();
+      showExported(name, null);
+    }
+
+    if (pickerEnabled && window.showSaveFilePicker && window.isSecureContext) {
+      return window.showSaveFilePicker({
+        suggestedName: name,
+        types: [{ description: '账本备份（JSON）', accept: { 'application/json': ['.json'] } }]
+      }).then(function (handle) {
+        return handle.createWritable().then(function (w) {
+          return w.write(blob).then(function () { return w.close(); });
+        }).then(function () {
+          markBackup();
+          showExported(name, handle.name || name);
+        });
+      }).catch(function (err) {
+        if (err && (err.name === 'AbortError' || err.name === 'NotAllowedError')) return; // 用户取消
+        plainDownload();
+      });
+    }
+    plainDownload();
     return payload;
+  }
+
+  function showExported(name, chosenName) {
+    var prev = document.querySelector('.sheet-mask');
+    if (prev) prev.remove(); // 不叠在备份面板上，避免两个弹窗互相遮挡
+    App.ui.sheet('导出完成',
+      '<div class="card">' +
+        '<div class="row"><span>文件名</span><strong id="exp-name">' + App.util.escapeHtml(chosenName || name) + '</strong></div>' +
+        '<div class="row tx-sub" style="margin-top:8px"><span>格式</span><span>JSON（.json，本应用专用备份）</span></div>' +
+        '<div class="row tx-sub" style="margin-top:8px"><span>大小</span><span>' + Math.max(1, Math.round(JSON.stringify(exportData()).length / 1024)) + ' KB</span></div>' +
+      '</div>' +
+      '<div class="tx-sub" id="exp-where">' + (chosenName
+        ? '已保存到你刚才选择的位置。'
+        : '已交给浏览器下载。默认在「下载 / Downloads」文件夹；Chrome / Edge 按 Ctrl+J 可看到该文件的确切位置。') + '</div>' +
+      '<button class="btn-primary" id="exp-ok" style="width:100%;margin-top:14px">知道了</button>',
+      function (body, mask) {
+        body.querySelector('#exp-ok').onclick = function () { mask.remove(); };
+      });
   }
 
   function validate(payload) {
@@ -102,27 +153,32 @@
   function switchLedger(id) { return App.store.saveSettings({ activeLedgerId: id }); }
   function setViewMode(mode) { return App.store.saveSettings({ viewMode: mode }); }
 
-  App.backup = { VERSION, exportData, download, validate, restore, importLedger, readFile, switchLedger, setViewMode };
+  App.backup = { VERSION, exportData, download, validate, restore, importLedger, readFile, switchLedger, setViewMode,
+    _setPicker: function (v) { pickerEnabled = !!v; } };
 
   App.pages = App.pages || {};
   App.pages.backup = {
     openPanel: function () {
-      var state = App.store.getState();
-      var html = '<div class="card"><h3>备份</h3><p class="muted" style="font-size:12px">导出全部账本、账户、流水、分类、汇率、周期计划</p>' +
-        '<button class="btn-primary" id="bk-export" style="width:100%">导出备份文件</button></div>' +
-        '<div class="card"><h3>恢复</h3><p class="muted" style="font-size:12px">从备份文件恢复（会覆盖当前全部数据）</p>' +
-        '<button class="btn-ghost" id="bk-restore" style="width:100%">选择备份文件恢复</button></div>' +
-        '<div class="card"><h3>账本管理</h3>' +
-        state.ledgers.map(function (l) {
-          return '<div class="rule-row"><span>' + App.util.escapeHtml(l.name) + (l.source === 'imported' ? '（导入）' : '') + '</span>' +
-            '<button class="link-btn" data-ledger="' + l.id + '">切换</button></div>';
-        }).join('') +
-        '<div class="seg" style="margin-top:10px"><button data-view="split" class="' + (state.settings.viewMode === 'split' ? 'active' : '') + '">拆分 view</button>' +
-        '<button data-view="merged" class="' + (state.settings.viewMode === 'merged' ? 'active' : '') + '">合并 view</button></div>' +
-        '<button class="btn-ghost" id="bk-import-ledger" style="width:100%;margin-top:8px">导入他人账本</button></div>';
+      var settings = App.store.getState().settings || {};
+      var last = settings.lastBackupAt
+        ? new Date(settings.lastBackupAt).toLocaleString('zh-CN')
+        : '还没有备份过';
+      var html =
+        '<div class="card"><h3>备份</h3>' +
+          '<div class="tx-sub" style="margin-bottom:8px">把全部账本、账户、流水、分类、周期计划、汇率打包成一个文件，换设备或重装系统都靠它恢复。</div>' +
+          '<div class="row"><span class="muted">文件格式</span><span>.json（本应用专用备份）</span></div>' +
+          '<div class="row" style="margin-top:6px"><span class="muted">上次备份</span><span id="last-backup">' + App.util.escapeHtml(last) + '</span></div>' +
+          '<button class="btn-primary" id="bk-export" style="width:100%;margin-top:12px">导出备份文件</button></div>' +
+        '<div class="card"><h3>恢复</h3>' +
+          '<div class="tx-sub" style="margin-bottom:8px">从本应用导出的 .json 备份恢复，会覆盖当前全部数据。</div>' +
+          '<button class="btn-ghost" id="bk-restore" style="width:100%">选择备份文件恢复</button></div>' +
+        '<div class="card"><h3>支持的格式</h3>' +
+          '<div class="rule-row"><div><div>备份 / 恢复</div><div class="tx-sub">.json —— 只能是本应用导出的备份文件</div></div></div>' +
+          '<div class="rule-row"><div><div>账单导入</div><div class="tx-sub">.csv —— 微信 / 支付宝导出的账单</div></div></div>' +
+          '<div class="tx-sub" style="margin-top:8px">微信账单是压缩包，需先解压出 .csv 再导入；支付宝可直接选 .csv。</div></div>';
 
       App.ui.sheet('备份与恢复', html, function (body) {
-        body.querySelector('#bk-export').onclick = function () { download(); App.ui.toast('已导出备份文件'); };
+        body.querySelector('#bk-export').onclick = function () { download(); };
         body.querySelector('#bk-restore').onclick = function () {
           var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
           inp.onchange = function () {
@@ -134,22 +190,6 @@
           };
           inp.click();
         };
-        body.querySelector('#bk-import-ledger').onclick = function () {
-          var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
-          inp.onchange = function () {
-            var f = inp.files[0]; if (!f) return;
-            readFile(f).then(function (p) { return importLedger(p); }).then(function (l) {
-              App.ui.toast('已导入账本：' + l.name); App.router.go('home');
-            }).catch(function (e) { App.ui.toast('导入失败：' + e.message, 'error'); });
-          };
-          inp.click();
-        };
-        body.querySelectorAll('[data-ledger]').forEach(function (b) {
-          b.onclick = async function () { await switchLedger(b.getAttribute('data-ledger')); App.router.go('home'); };
-        });
-        body.querySelectorAll('[data-view]').forEach(function (b) {
-          b.onclick = async function () { await setViewMode(b.getAttribute('data-view')); App.router.go('mine'); };
-        });
       });
     }
   };
