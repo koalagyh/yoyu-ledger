@@ -1,164 +1,584 @@
 (function (App) {
   'use strict';
 
+  /* 账单导入：微信支付 / 支付宝导出的 .xlsx 与 .csv
+   *
+   * 一条账单要变成一条流水，需要定四件事：
+   *   日期时间、金额、收支方向 → 账单里直接有
+   *   账户 → 看「收/付款方式」（工商银行信用卡(0001) / 零钱 / 余额宝），没有就建
+   *   分类 → 看账单自带的分类（日用百货 / 餐饮美食），没有就建
+   * 所以这里不做「猜」，只做「翻译」：账单写什么就记什么，落不到的才兜底。
+   */
+
+  var SOURCE_NAME = { wechat: '微信支付', alipay: '支付宝', unknown: '未知来源' };
+
+  var ALIASES = {
+    time: ['交易时间', '交易日期', '时间', '日期'],
+    category: ['交易分类', '分类'],
+    party: ['交易对方', '对方', '商户'],
+    desc: ['商品说明', '商品名称', '商品'],
+    type: ['收/支', '收／支', '收支'],
+    amount: ['金额'],
+    method: ['收/付款方式', '支付方式', '付款方式'],
+    status: ['交易状态', '当前状态', '状态'],
+    orderId: ['交易订单号', '交易单号', '订单号'],
+    note: ['备注']
+  };
+
+  function pad(n) { return n < 10 ? '0' + n : String(n); }
+  function clean(s) { return String(s == null ? '' : s).replace(/[\t\r\n]+/g, ' ').trim(); }
+
+  /* ---------------- 读文件 ---------------- */
+
   function decode(buffer) {
-    var bytes = new Uint8Array(buffer);
-    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-    catch (e) { return new TextDecoder('gbk').decode(bytes); }
+    var bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    // 支付宝导出的 csv 是 GB18030，微信的是 UTF-8；先按 UTF-8 严格解，失败再退 GBK
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch (e) {
+      try { return new TextDecoder('gbk').decode(bytes); }
+      catch (e2) { return new TextDecoder('utf-8').decode(bytes); }
+    }
   }
 
   function parseCSV(text) {
-    var lines = text.split(/\r?\n/).filter(function (l) { return l.trim(); });
-    return lines.map(function (line) {
-      var cells = [], cur = '', quoted = false;
-      for (var i = 0; i < line.length; i++) {
-        var c = line[i];
-        if (c === '"') { if (quoted && line[i + 1] === '"') { cur += '"'; i++; } else quoted = !quoted; }
-        else if (c === ',' && !quoted) { cells.push(cur); cur = ''; }
-        else cur += c;
+    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+    var rows = [], row = [], cur = '', quoted = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (quoted) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { cur += '"'; i++; } else quoted = false;
+        } else cur += c;
+        continue;
       }
-      cells.push(cur);
-      return cells.map(function (s) { return s.trim(); });
-    });
+      if (c === '"') quoted = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+      else if (c === '\r') { /* 兼容 CRLF */ }
+      else cur += c;
+    }
+    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+    return rows;
   }
 
-  function detectSource(rows) {
-    var head = rows.slice(0, 8).map(function (r) { return r.join(' '); }).join(' ');
-    if (/支付宝|alipay|交易号/.test(head)) return 'alipay';
-    if (/微信|wechat|交易单号/.test(head)) return 'wechat';
-    return 'unknown';
-  }
+  /* ---------------- 表头与列 ---------------- */
 
-  function findHeader(rows, keywords) {
-    for (var i = 0; i < Math.min(rows.length, 15); i++) {
-      var row = rows[i];
-      if (keywords.every(function (k) { return row.some(function (c) { return c.indexOf(k) >= 0; }); })) return i;
+  function findHeader(rows) {
+    var limit = Math.min(rows.length, 40);
+    for (var i = 0; i < limit; i++) {
+      var joined = rows[i].join('|');
+      if (/时间|日期/.test(joined) && /金额/.test(joined) &&
+        /(收\/支|收／支|收支|交易类型|交易分类|支付方式)/.test(joined)) return i;
     }
     return -1;
   }
 
-  function parse(file) {
-    return file.arrayBuffer().then(function (buf) {
-      var text = decode(buf);
-      var rows = parseCSV(text);
-      var source = detectSource(rows);
-      var headerIdx = findHeader(rows, ['时间', '金额']);
-      if (headerIdx < 0) throw new Error('无法识别账单表头，请确认是微信/支付宝导出的 CSV');
-      var header = rows[headerIdx];
-      function col(keys) {
+  function mapColumns(header) {
+    var cols = {};
+    Object.keys(ALIASES).forEach(function (key) {
+      var names = ALIASES[key];
+      for (var n = 0; n < names.length && cols[key] == null; n++) {
         for (var i = 0; i < header.length; i++) {
-          for (var j = 0; j < keys.length; j++) if (header[i].indexOf(keys[j]) >= 0) return i;
+          if (clean(header[i]).indexOf(names[n]) >= 0) { cols[key] = i; break; }
         }
-        return -1;
       }
-      var iTime = col(['时间', '日期']);
-      var iAmount = col(['金额']);
-      var iType = col(['收/支', '收支']);
-      var iParty = col(['对方', '交易对方']);
-      var iNote = col(['商品', '说明', '备注']);
-      var iPay = col(['支付方式', '付款方式']);
+    });
+    return cols;
+  }
 
-      var out = [];
-      for (var r = headerIdx + 1; r < rows.length; r++) {
-        var row = rows[r];
-        if (row.length < 2) continue;
-        var amountRaw = row[iAmount] || '';
-        var amount = App.util.toCents(String(amountRaw).replace(/[¥￥,]/g, ''));
-        if (!amount || amount <= 0) continue;
-        var typeRaw = iType >= 0 ? row[iType] : '';
-        var type = /收入/.test(typeRaw) ? 'income' : 'expense';
-        var ts = (row[iTime] || '').trim();
-        var m = ts.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})\s*(\d{1,2}):(\d{2})/);
-        var date = m ? m[1] + '-' + App.util.pad(+m[2]) + '-' + App.util.pad(+m[3]) : App.util.dateStr();
-        var time = m ? App.util.pad(+m[4]) + ':' + m[5] : '00:00';
-        out.push({
-          date: date, time: time, amount: amount, type: type,
-          party: iParty >= 0 ? row[iParty] : '', note: iNote >= 0 ? row[iNote] : '',
-          payMethod: iPay >= 0 ? row[iPay] : '',
-          fingerprint: date + '|' + amount + '|' + (iParty >= 0 ? row[iParty] : '') + '|' + (iNote >= 0 ? row[iNote] : '')
-        });
+  // 两家的表头长得很像，新版微信也有「交易分类」这一列，不能只看它
+  function detectSource(header, preamble, filename) {
+    var h = header.join('|');
+    var wechat = 0, alipay = 0;
+    if (h.indexOf('交易类型') >= 0) wechat += 2;
+    if (h.indexOf('交易单号') >= 0) wechat += 2;
+    if (h.indexOf('当前状态') >= 0) wechat += 1;
+    if (h.indexOf('支付方式') >= 0) wechat += 1;
+    if (h.indexOf('收/付款方式') >= 0) alipay += 2;
+    if (h.indexOf('交易订单号') >= 0) alipay += 2;
+    if (h.indexOf('对方账号') >= 0) alipay += 1;
+    if (h.indexOf('交易分类') >= 0) alipay += 1;
+    if (wechat !== alipay) return wechat > alipay ? 'wechat' : 'alipay';
+    var text = (preamble || '') + '|' + (filename || '');
+    if (/支付宝|alipay/i.test(text)) return 'alipay';
+    if (/微信|wechat/i.test(text)) return 'wechat';
+    return 'unknown';
+  }
+
+  /* ---------------- 字段解析 ---------------- */
+
+  function parseWhen(raw) {
+    var s = clean(raw);
+    var m = s.match(/(\d{4})\s*[-/年.]\s*(\d{1,2})\s*[-/月.]\s*(\d{1,2})/);
+    if (m) {
+      var t = s.match(/(\d{1,2}):(\d{2})/);
+      return { date: m[1] + '-' + pad(+m[2]) + '-' + pad(+m[3]), time: t ? pad(+t[1]) + ':' + t[2] : '00:00' };
+    }
+    // xlsx 里时间常被存成 Excel 序列号（如 46362.776）
+    if (/^\d{5}(\.\d+)?$/.test(s)) {
+      var serial = Number(s);
+      if (serial > 20000 && serial < 80000) {
+        var d = new Date(Math.round((serial - 25569) * 86400000));
+        return {
+          date: d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()),
+          time: pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes())
+        };
       }
-      return { source: source, rows: out };
+    }
+    return null;
+  }
+
+  function parseAmount(raw) {
+    var s = clean(raw).replace(/[¥￥,\s元]/g, '');
+    if (!s) return 0;
+    var n = Number(s);
+    if (!isFinite(n)) return 0;
+    return Math.round(n * 100);
+  }
+
+  function parseType(raw) {
+    var s = clean(raw);
+    if (s === '支出') return 'expense';
+    if (s === '收入') return 'income';
+    return '';
+  }
+
+  function buildNote(party, desc) {
+    var p = clean(party), d = clean(desc);
+    var masked = !p || p === '/' || p.indexOf('*') >= 0;
+    var note = masked ? (d && d !== '/' ? d : p) : p;
+    if (note === '/') note = '';
+    return note.slice(0, 40);
+  }
+
+  // 收/付款方式 → 账户名、卡号尾号、账户类型
+  // 「工商银行信用卡(0001)&碰一下立减」这种带优惠后缀的，只取 & 前面
+  function methodInfo(raw) {
+    var s = clean(raw);
+    if (!s || s === '/') return null;
+    s = s.split('&')[0].split('＋')[0].trim();
+    if (!s) return null;
+    var tail = '';
+    var m = s.match(/[（(]\s*(\d{4})\s*[)）]\s*$/);
+    if (m) tail = m[1];
+    return { label: s, tail: tail, type: accountType(s) };
+  }
+
+  function accountType(label) {
+    if (/信用卡|贷记卡|信用购|花呗|白条|月付/.test(label)) return 'liability';
+    if (/余额宝|零钱|零钱通|余额|钱包/.test(label)) return 'ewallet';
+    if (/银行|储蓄卡|借记卡/.test(label)) return 'bank';
+    return 'ewallet';
+  }
+
+  // 收入类账单常常不写付款方式（微信红包、转账到账），钱其实是进了平台零钱
+  function walletFor(source) {
+    if (source === 'wechat') return { label: '零钱', tail: '', type: 'ewallet' };
+    if (source === 'alipay') return { label: '支付宝余额', tail: '', type: 'ewallet' };
+    return null;
+  }
+
+  /* ---------------- 行 → 记录 ---------------- */
+
+  function recordsFromRows(rows, filename) {
+    var headerIdx = findHeader(rows);
+    if (headerIdx < 0) throw new Error('认不出账单表头，请确认是微信/支付宝导出的原始账单');
+    var header = rows[headerIdx].map(clean);
+    var cols = mapColumns(header);
+    var preamble = rows.slice(0, headerIdx).map(function (r) { return r.join(' '); }).join(' ');
+    var source = detectSource(header, preamble, filename);
+    if (cols.amount == null || cols.time == null) throw new Error('账单缺少「时间」或「金额」列');
+
+    var out = [];
+    for (var i = headerIdx + 1; i < rows.length; i++) {
+      var row = rows[i];
+      if (!row || !row.length) continue;
+      var cell = function (key) { return cols[key] == null ? '' : clean(row[cols[key]]); };
+      var when = parseWhen(cell('time'));
+      var amount = parseAmount(cell('amount'));
+      var rawType = cell('type');
+      // 表头之外还有说明行（「注：」之类），没有时间的直接跳过
+      if (!when && !rawType && !amount) continue;
+      out.push({
+        source: source,
+        date: when ? when.date : '',
+        time: when ? when.time : '',
+        amount: amount,
+        type: parseType(rawType),
+        rawType: rawType,
+        category: cell('category'),
+        party: cell('party'),
+        desc: cell('desc'),
+        method: cell('method'),
+        status: cell('status'),
+        orderId: cell('orderId').replace(/\s+/g, ''),
+        note: buildNote(cell('party'), cell('desc')),
+        hasTime: !!when
+      });
+    }
+    return { source: source, records: out };
+  }
+
+  function parseText(text, filename) {
+    return recordsFromRows(parseCSV(text), filename);
+  }
+
+  function parseBuffer(buffer, filename) {
+    var name = String(filename || '').toLowerCase();
+    var bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    if (/\.xlsx$/.test(name)) {
+      if (!App.xlsx) throw new Error('缺少 xlsx 解析组件');
+      return recordsFromRows(App.xlsx.read(bytes), filename);
+    }
+    if (/\.xls$/.test(name)) throw new Error('不支持旧版 .xls，请在微信/支付宝里重新导出为 .xlsx 或 .csv');
+    return parseText(decode(bytes), filename);
+  }
+
+  function parseFile(file) {
+    var name = file && file.name;
+    return file.arrayBuffer().then(function (buf) { return parseBuffer(buf, name); });
+  }
+
+  /* ---------------- 跳过规则 ---------------- */
+
+  function skipReason(rec) {
+    if (!rec.hasTime) return '没有日期';
+    if (!rec.type) return '不计收支';
+    if (!(rec.amount > 0)) return '金额为 0';
+    if (/全额退款/.test(rec.status)) return '全额退款';
+    if (/交易关闭|已撤销|退款成功|已全额退款/.test(rec.status)) return '已关闭或已退款';
+    return '';
+  }
+
+  function fingerprint(rec) {
+    if (rec.orderId) return 'bill:' + rec.source + ':' + rec.orderId;
+    return 'bill:' + rec.source + ':' + rec.date + ':' + rec.time + ':' + rec.amount + ':' + rec.note;
+  }
+
+  /* ---------------- 账户 / 分类 落位 ---------------- */
+
+  function ledgerIdOf(opts) {
+    return (opts && opts.ledgerId) || App.store.getVisibleLedgerIds()[0];
+  }
+
+  function usableAccounts(ledgerId) {
+    return App.store.getState().accounts.filter(function (a) {
+      return a.ledgerId === ledgerId && !a.archived;
     });
   }
 
-  function importRows(parsed, accountId, categoryFor) {
-    var state = App.store.getState();
-    var ledgerId = App.store.getVisibleLedgerIds()[0];
+  function matchAccount(list, info) {
+    var i;
+    if (info.tail) {
+      for (i = 0; i < list.length; i++) {
+        if (String(list[i].cardTail || '') === info.tail) return list[i];
+      }
+    }
+    for (i = 0; i < list.length; i++) if (list[i].name === info.label) return list[i];
+    // 老账户可能只写了「工商银行信用卡」没填尾号，也能对上
+    var bare = info.label.replace(/[（(]\s*\d{4}\s*[)）]\s*$/, '').trim();
+    if (bare && bare !== info.label) {
+      for (i = 0; i < list.length; i++) {
+        if (list[i].name === bare && !list[i].cardTail) return list[i];
+      }
+    }
+    return null;
+  }
+
+  function newAccount(info, ledgerId, sort) {
+    return {
+      id: App.util.uid(), ledgerId: ledgerId, name: info.label, type: info.type,
+      currency: 'CNY', balance: 0, sort: sort, archived: false,
+      cardTail: info.tail || '', source: 'bill',
+      createdAt: Date.now(), updatedAt: Date.now()
+    };
+  }
+
+  function parentCategories(ledgerId, kind) {
+    return App.store.getState().categories.filter(function (c) {
+      return c.ledgerId === ledgerId && c.kind === kind && !c.parentId;
+    });
+  }
+
+  function matchCategory(list, name) {
+    for (var i = 0; i < list.length; i++) if (list[i].name === name) return list[i];
+    return null;
+  }
+
+  function newCategory(name, kind, ledgerId, sort) {
+    return {
+      id: App.util.uid(), ledgerId: ledgerId, kind: kind, parentId: null,
+      name: name, icon: '', sort: sort, builtin: false,
+      createdAt: Date.now(), updatedAt: Date.now()
+    };
+  }
+
+  function defaultAccountId(ledgerId, source) {
+    var settings = App.store.getState().settings || {};
+    var mapped = (settings.autoImportAccounts || {})[source];
+    if (mapped && App.store.accountById(mapped)) return mapped;
+    var list = usableAccounts(ledgerId).filter(function (a) { return a.type !== 'loan'; });
+    var wallet = list.filter(function (a) { return a.type === 'ewallet'; })[0];
+    return (wallet || list[0] || {}).id || null;
+  }
+
+  /* ---------------- 计划（不落库，先给用户看） ---------------- */
+
+  function plan(records, opts) {
+    var ledgerId = ledgerIdOf(opts);
     var existing = {};
-    state.transactions.forEach(function (t) { if (t.billFingerprint) existing[t.billFingerprint] = true; });
-    var toAdd = [], skipped = 0;
-    parsed.rows.forEach(function (r) {
-      if (existing[r.fingerprint]) { skipped++; return; }
-      existing[r.fingerprint] = true;
-      var cat = categoryFor ? categoryFor(r) : null;
-      toAdd.push({
-        id: App.util.uid(), ledgerId: ledgerId, type: r.type, amount: r.amount, currency: 'CNY',
-        accountId: accountId, categoryId: cat ? cat.id : null, subCategoryId: null,
-        date: r.date, time: r.time, note: [r.party, r.note].filter(Boolean).join(' · '),
-        billFingerprint: r.fingerprint, source: 'bill', createdAt: Date.now(), updatedAt: Date.now()
+    App.store.getState().transactions.forEach(function (t) {
+      if (t.billFingerprint) existing[t.billFingerprint] = true;
+    });
+
+    var accList = usableAccounts(ledgerId).slice();
+    var catCache = { expense: parentCategories(ledgerId, 'expense').slice(), income: parentCategories(ledgerId, 'income').slice() };
+    var accSort = accList.reduce(function (m, a) { return Math.max(m, a.sort || 0); }, 0) + 1;
+    var catSort = { expense: 0, income: 0 };
+    ['expense', 'income'].forEach(function (k) {
+      catSort[k] = catCache[k].reduce(function (m, c) { return Math.max(m, c.sort || 0); }, 0) + 1;
+    });
+
+    var newAccounts = [], newCategories = [], items = [], skipped = {};
+    var total = 0;
+
+    records.forEach(function (rec) {
+      total++;
+      var reason = skipReason(rec);
+      if (reason) { skipped[reason] = (skipped[reason] || 0) + 1; return; }
+      var fp = fingerprint(rec);
+      if (existing[fp]) { skipped['重复'] = (skipped['重复'] || 0) + 1; return; }
+      existing[fp] = true;
+
+      var info = methodInfo(rec.method);
+      if (!info && rec.type === 'income') info = walletFor(rec.source);
+      var acc = info ? matchAccount(accList, info) : null;
+      var accIsNew = false;
+      if (!acc) {
+        if (info) {
+          acc = newAccount(info, ledgerId, accSort++);
+          accList.push(acc);
+          newAccounts.push(acc);
+          accIsNew = true;
+        } else {
+          var fallbackId = defaultAccountId(ledgerId, rec.source);
+          acc = fallbackId ? App.store.accountById(fallbackId) : null;
+        }
+      }
+      if (!acc) { skipped['没有可用账户'] = (skipped['没有可用账户'] || 0) + 1; return; }
+
+      var kind = rec.type;
+      var catName = clean(rec.category) || '其他';
+      var cat = matchCategory(catCache[kind], catName);
+      var catIsNew = false;
+      if (!cat) {
+        cat = newCategory(catName, kind, ledgerId, catSort[kind]++);
+        catCache[kind].push(cat);
+        newCategories.push(cat);
+        catIsNew = true;
+      }
+
+      items.push({
+        source: rec.source,
+        date: rec.date, time: rec.time, amount: rec.amount, type: kind,
+        accountId: acc.id, accountName: acc.name, accountIsNew: accIsNew,
+        categoryId: cat.id, categoryName: cat.name, categoryIsNew: catIsNew,
+        note: rec.note || (rec.party || '账单导入'),
+        orderId: rec.orderId, fingerprint: fp,
+        billCategory: rec.category, payMethod: rec.method
       });
     });
-    var accounts = {};
-    toAdd.forEach(function (t) {
-      var a = App.store.accountById(t.accountId);
-      if (!a) return;
-      if (!accounts[a.id]) accounts[a.id] = Object.assign({}, a);
-      accounts[a.id].balance += (t.type === 'income' ? t.amount : -t.amount);
-    });
-    var puts = { transactions: toAdd };
-    if (Object.keys(accounts).length) puts.accounts = Object.keys(accounts).map(function (k) { return accounts[k]; });
-    return App.db.bulkPut(puts).then(function () {
-      var st = App.store.getState();
-      toAdd.forEach(function (t) { st.transactions.push(t); });
-      Object.keys(accounts).forEach(function (k) {
-        var i = st.accounts.findIndex(function (a) { return a.id === k; });
-        if (i >= 0) st.accounts[i] = accounts[k];
-      });
-      return { added: toAdd.length, skipped: skipped };
-    });
+
+    return {
+      ledgerId: ledgerId, total: total, items: items,
+      newAccounts: newAccounts, newCategories: newCategories, skipped: skipped
+    };
   }
 
-  App.billimport = { decode, parseCSV, detectSource, parse, importRows };
+  /* ---------------- 落库 ---------------- */
+
+  function commit(planned) {
+    if (!planned || !planned.items.length) {
+      return Promise.resolve({ added: 0, accounts: [], categories: [] });
+    }
+    var now = Date.now();
+    var txs = planned.items.map(function (it) {
+      return {
+        id: App.util.uid(), ledgerId: planned.ledgerId, type: it.type, amount: it.amount,
+        currency: 'CNY', accountId: it.accountId, categoryId: it.categoryId, subCategoryId: null,
+        date: it.date, time: it.time, note: it.note,
+        source: 'bill', billSource: it.source, billOrderId: it.orderId,
+        billFingerprint: it.fingerprint, billCategory: it.billCategory || '',
+        createdAt: now, updatedAt: now
+      };
+    });
+
+    return App.store.saveMany('accounts', planned.newAccounts)
+      .then(function () { return App.store.saveMany('categories', planned.newCategories); })
+      .then(function () { return App.store.saveMany('transactions', txs); })
+      .then(function () {
+        var deltas = {};
+        txs.forEach(function (t) {
+          var d = t.type === 'income' ? t.amount : -t.amount;
+          deltas[t.accountId] = (deltas[t.accountId] || 0) + d;
+        });
+        var updates = Object.keys(deltas).map(function (id) {
+          var a = App.store.accountById(id);
+          return Object.assign({}, a, { balance: Number(a.balance || 0) + deltas[id], updatedAt: Date.now() });
+        });
+        return App.store.saveMany('accounts', updates);
+      })
+      .then(function () {
+        return {
+          added: txs.length,
+          accounts: planned.newAccounts.map(function (a) { return a.name; }),
+          categories: planned.newCategories.map(function (c) { return c.name; })
+        };
+      });
+  }
+
+  function importRecords(records, opts) {
+    var p = plan(records, opts);
+    return commit(p).then(function (res) { return Object.assign({}, res, { planned: p }); });
+  }
+
+  /* ---------------- 界面 ---------------- */
+
+  function skipText(skipped) {
+    return Object.keys(skipped).map(function (k) { return k + ' ' + skipped[k] + ' 笔'; }).join('、');
+  }
+
+  function money(cents) { return App.util.fmtMoney(cents); }
+
+  App.billimport = {
+    SOURCE_NAME, decode, parseCSV, parseText, parseBuffer, parseFile,
+    recordsFromRows, parseWhen, parseAmount, methodInfo, accountType, walletFor,
+    skipReason, fingerprint, plan, commit, importRecords
+  };
 
   App.pages = App.pages || {};
   App.pages.billimport = {
     openPanel: function () {
-      App.ui.sheet('账单导入', '<div class="muted" style="font-size:12px">选择微信/支付宝导出的 CSV 文件（微信加密 zip 请先解压）</div>' +
-        '<button class="btn-primary" id="bi-pick" style="width:100%;margin-top:12px">选择账单文件</button>' +
-        '<div id="bi-preview"></div>',
-        function (body) {
-          body.querySelector('#bi-pick').onclick = function () {
-            var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.csv,text/csv';
-            inp.onchange = function () {
-              var f = inp.files[0]; if (!f) return;
-              parse(f).then(function (parsed) {
-                var accs = App.store.getState().accounts.filter(function (a) { return !a.archived; });
-                var html = '<div class="sec-label">识别来源：' + (parsed.source === 'unknown' ? '未知' : parsed.source) + '，共 ' + parsed.rows.length + ' 笔</div>' +
-                  '<label class="field"><span>记入账户</span><select id="bi-account">' +
-                  accs.map(function (a) { return '<option value="' + a.id + '">' + App.util.escapeHtml(a.name) + '</option>'; }).join('') + '</select></label>' +
-                  '<div class="muted" style="font-size:12px">预览前 5 笔：</div>' +
-                  parsed.rows.slice(0, 5).map(function (r) {
-                    return '<div class="tx-row"><div><div>' + App.util.escapeHtml(r.note || r.party) + '</div><div class="tx-sub">' + r.date + '</div></div>' +
-                      '<div class="' + (r.type === 'income' ? 'income' : 'expense') + '">' + (r.type === 'income' ? '+' : '-') + App.util.fmtMoney(r.amount) + '</div></div>';
-                  }).join('') +
-                  '<button class="btn-primary" id="bi-import" style="width:100%;margin-top:12px">确认导入</button>';
-                body.querySelector('#bi-preview').innerHTML = html;
-                body.querySelector('#bi-import').onclick = function () {
-                  var aid = body.querySelector('#bi-account').value;
-                  importRows(parsed, aid, function (r) {
-                    var kind = r.type;
-                    return App.store.getState().categories.find(function (c) { return c.kind === kind && c.name === '其他' && !c.parentId; });
-                  }).then(function (res) {
-                    App.ui.toast('导入 ' + res.added + ' 笔，跳过重复 ' + res.skipped + ' 笔');
-                    App.router.go('home');
-                  }).catch(function (e) { App.ui.toast('导入失败：' + e.message, 'error'); });
-                };
-              }).catch(function (e) { App.ui.toast('解析失败：' + e.message, 'error'); });
-            };
-            inp.click();
-          };
-        });
+      var html =
+        '<div class="card"><h3 style="margin:0 0 6px">导入微信 / 支付宝账单</h3>' +
+          '<div class="tx-sub">支持账单里导出的 .xlsx 和 .csv。每笔按账单的「收/付款方式」落到对应账户，按账单分类自动归类；' +
+            '账户和分类不存在会自动建好。</div>' +
+          '<div class="tx-sub" style="margin-top:6px">「不计收支」「全额退款」「交易关闭/已撤销」不会入账，同一份账单重复导入也不会重复记。</div>' +
+          '<button class="btn-primary" id="bi-pick" style="width:100%;margin-top:12px">选择账单文件（可多选）</button>' +
+          '<input type="file" id="bi-file" multiple accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none">' +
+        '</div>' +
+        '<div id="bi-result"></div>';
+
+      App.ui.sheet('账单导入', html, function (body, mask) {
+        var input = body.querySelector('#bi-file');
+        var result = body.querySelector('#bi-result');
+        var pick = body.querySelector('#bi-pick');
+
+        pick.onclick = function () { input.click(); };
+
+        input.onchange = function () {
+          var files = Array.prototype.slice.call(input.files || []);
+          if (!files.length) return;
+          result.innerHTML = '<div class="card"><div class="tx-sub">正在读取 ' + files.length + ' 个文件…</div></div>';
+          Promise.all(files.map(function (f) {
+            return parseFile(f).then(function (r) {
+              return { name: f.name, source: r.source, records: r.records };
+            }, function (e) {
+              return { name: f.name, error: e.message };
+            });
+          })).then(function (results) {
+            var errors = results.filter(function (r) { return r.error; });
+            var ok = results.filter(function (r) { return !r.error; });
+            if (!ok.length) {
+              result.innerHTML = '<div class="card"><div class="tx-sub" style="color:#dc2626">' +
+                App.util.escapeHtml(errors.map(function (e) { return e.name + '：' + e.error; }).join('；')) + '</div></div>';
+              return;
+            }
+            var records = [];
+            ok.forEach(function (r) { records = records.concat(r.records); });
+            var planned = plan(records);
+            render(result, ok, errors, planned, mask);
+          });
+        };
+      });
     }
   };
+
+  function render(container, files, errors, planned, mask) {
+    var srcNames = {};
+    files.forEach(function (f) { srcNames[f.source] = (srcNames[f.source] || 0) + f.records.length; });
+    var srcLine = Object.keys(srcNames).map(function (k) {
+      return (SOURCE_NAME[k] || k) + ' ' + srcNames[k] + ' 笔';
+    }).join(' · ');
+
+    var html = '<div class="card">' +
+      '<div class="row"><h3 style="margin:0">识别结果</h3>' +
+        '<span class="muted">' + planned.items.length + ' / ' + planned.total + ' 笔</span></div>' +
+      '<div class="tx-sub" style="margin-top:6px">' + App.util.escapeHtml(srcLine) + '</div>';
+
+    var skipKeys = Object.keys(planned.skipped);
+    if (skipKeys.length) {
+      html += '<div class="tx-sub" style="margin-top:6px">已跳过：' + App.util.escapeHtml(skipText(planned.skipped)) + '</div>';
+    }
+    if (errors.length) {
+      html += '<div class="tx-sub" style="margin-top:6px;color:#dc2626">未能读取：' +
+        App.util.escapeHtml(errors.map(function (e) { return e.name + '（' + e.error + '）'; }).join('；')) + '</div>';
+    }
+    html += '</div>';
+
+    if (planned.newAccounts.length || planned.newCategories.length) {
+      html += '<div class="card"><h3 style="margin:0 0 6px">会自动创建</h3>';
+      if (planned.newAccounts.length) {
+        html += '<div class="tx-sub">账户：' + planned.newAccounts.map(function (a) {
+          return App.util.escapeHtml(a.name);
+        }).join('、') + '</div>';
+      }
+      if (planned.newCategories.length) {
+        html += '<div class="tx-sub" style="margin-top:4px">分类：' + planned.newCategories.map(function (c) {
+          return App.util.escapeHtml(c.name);
+        }).join('、') + '</div>';
+      }
+      html += '</div>';
+    }
+
+    if (planned.items.length) {
+      var preview = planned.items.slice(0, 8).map(function (it) {
+        return '<div class="tx-row"><div class="tx-main">' +
+          '<div class="tx-cat">' + App.util.escapeHtml(it.categoryName) +
+            ' <span class="tx-type">' + (it.type === 'income' ? '收入' : '支出') + '</span></div>' +
+          '<div class="tx-sub">' + App.util.escapeHtml(it.date + ' ' + it.time + ' · ' + it.note + ' · ' + it.accountName) + '</div>' +
+          '</div><div class="tx-amt ' + (it.type === 'income' ? 'income' : 'expense') + '">' +
+          (it.type === 'income' ? '+' : '-') + money(it.amount) + '</div></div>';
+      }).join('');
+      if (planned.items.length > 8) {
+        preview += '<div class="tx-sub" style="margin-top:6px">还有 ' + (planned.items.length - 8) + ' 笔未展示</div>';
+      }
+      html += '<div class="card"><h3 style="margin:0 0 4px">预览</h3>' + preview + '</div>' +
+        '<button class="btn-primary" id="bi-do" style="width:100%;margin-top:4px">导入 ' + planned.items.length + ' 笔</button>';
+    } else {
+      html += '<div class="card"><div class="empty">这份账单里没有可导入的新交易</div></div>';
+    }
+
+    container.innerHTML = html;
+    var doBtn = container.querySelector('#bi-do');
+    if (doBtn) {
+      doBtn.onclick = function () {
+        doBtn.disabled = true;
+        doBtn.textContent = '正在写入…';
+        commit(planned).then(function (res) {
+          mask.remove();
+          var msg = '已导入 ' + res.added + ' 笔';
+          if (res.accounts.length) msg += '，新建账户 ' + res.accounts.length + ' 个';
+          if (res.categories.length) msg += '，新建分类 ' + res.categories.length + ' 个';
+          App.ui.toast(msg);
+          App.router.go('home');
+        }).catch(function (e) {
+          doBtn.disabled = false;
+          doBtn.textContent = '导入 ' + planned.items.length + ' 笔';
+          App.ui.toast('导入失败：' + e.message, 'error');
+        });
+      };
+    }
+  }
 })(window.App = window.App || {});

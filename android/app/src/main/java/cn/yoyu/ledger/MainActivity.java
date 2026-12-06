@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
                 }
                 pendingFileCallback = callback;
                 try {
-                    startActivityForResult(buildFileIntent(), REQ_FILE);
+                    startActivityForResult(buildFileIntent(params), REQ_FILE);
                 } catch (ActivityNotFoundException e) {
                     pendingFileCallback = null;
                     return false;
@@ -145,12 +145,30 @@ public class MainActivity extends Activity {
         askRuntimePermissions();
     }
 
-    private Intent buildFileIntent() {
+    // 文件选择器跟着 <input accept> 走：拍照是 image/*，账单导入是 .xlsx/.csv
+    // 只给扩展名时系统认不出 MIME，退回 */*，否则账单文件在列表里是灰的、选不中
+    private Intent buildFileIntent(WebChromeClient.FileChooserParams params) {
+        String[] accept = params != null ? params.getAcceptTypes() : null;
+        List<String> mimes = new ArrayList<>();
+        if (accept != null) {
+            for (String t : accept) {
+                if (t == null) continue;
+                String v = t.trim();
+                if (v.isEmpty() || v.startsWith(".")) continue;
+                if (!mimes.contains(v)) mimes.add(v);
+            }
+        }
         Intent content = new Intent(Intent.ACTION_GET_CONTENT);
         content.addCategory(Intent.CATEGORY_OPENABLE);
-        content.setType("image/*");
-        Intent chooser = Intent.createChooser(content, "选择凭证图片");
-        return chooser;
+        if (mimes.isEmpty()) {
+            content.setType("*/*");
+        } else if (mimes.size() == 1) {
+            content.setType(mimes.get(0));
+        } else {
+            content.setType("*/*");
+            content.putExtra(Intent.EXTRA_MIME_TYPES, mimes.toArray(new String[0]));
+        }
+        return Intent.createChooser(content, "选择文件");
     }
 
     private boolean hasPerm(String perm) {

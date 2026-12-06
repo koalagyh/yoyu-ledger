@@ -46,7 +46,7 @@
         '<div class="tx-sub">' + App.util.escapeHtml(lastBackup) + ' · 支持 .json 备份文件</div>' +
         '<button class="btn-ghost" id="backup-btn" style="width:100%;margin-top:10px">导出 / 恢复</button></div>' +
       '<div class="card"><h3>账单导入</h3>' +
-        '<div class="tx-sub">支持微信 / 支付宝导出的 .csv 账单，自动去重</div>' +
+        '<div class="tx-sub">支持微信 / 支付宝导出的 .xlsx 与 .csv；按账单里的付款方式和分类自动落账户、建分类</div>' +
         '<button class="btn-ghost" id="bill-btn" style="width:100%;margin-top:10px">导入账单</button></div>' +
       '<div class="card legal-card"><h3>关于与条款</h3>' +
         '<div class="tx-sub">' + App.util.escapeHtml((App.legal && App.legal.appName) || '有余') +

@@ -182,6 +182,37 @@
     }).then(function () { return obj; });
   }
 
+  // 批量写：账单导入一次上千笔，逐条 save 会开上千次事务，慢到能看见卡顿
+  function recordChanges(storeName, list) {
+    if (suppressChanges || !list.length) return Promise.resolve([]);
+    var now = Date.now();
+    var changes = list.map(function (obj) {
+      var key = changeKey(storeName, obj.id);
+      var prev = changeMap[key];
+      return {
+        id: prev ? prev.id : App.util.uid(),
+        store: storeName, recordId: obj.id, op: 'put', at: now, data: obj
+      };
+    });
+    changes.forEach(function (c) { changeMap[changeKey(c.store, c.recordId)] = c; });
+    return App.db.bulkPut({ changes: changes }).then(function () { return changes; });
+  }
+
+  function saveMany(storeName, list) {
+    list = (list || []).filter(Boolean);
+    if (!list.length) return Promise.resolve([]);
+    var payload = {};
+    payload[storeName] = list;
+    return App.db.bulkPut(payload).then(function () {
+      list.forEach(function (obj) {
+        var idx = state[storeName].findIndex(function (o) { return o.id === obj.id; });
+        if (idx >= 0) state[storeName][idx] = obj; else state[storeName].push(obj);
+      });
+      notify();
+      return recordChanges(storeName, list);
+    }).then(function () { return list; });
+  }
+
   function saveSettings(patch) {
     var next = Object.assign({}, state.settings, patch, { updatedAt: Date.now() });
     return App.db.put('settings', next).then(function () {
@@ -239,7 +270,7 @@
     listeners = [];
   }
 
-  App.store = { getState, onChange, load, seed, save, saveSettings, remove,
+  App.store = { getState, onChange, load, seed, save, saveMany, saveSettings, remove,
     getVisibleLedgerIds, visible, rateOf, accountById, categoryById, accountTypes, saveAccountTypes, resetForTest,
-    recordChange, pendingChanges, clearPushed, clearAllChanges, applyRemote };
+    recordChange, recordChanges, pendingChanges, clearPushed, clearAllChanges, applyRemote };
 })(window.App = window.App || {});

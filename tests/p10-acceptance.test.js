@@ -106,11 +106,11 @@ function check(name, fn) { try { fn(); checks.push({ name, ok: true }); } catch 
       out.split = App.store.getVisibleLedgerIds().length === 1;
 
       const csv = '交易时间,交易对方,商品说明,收/支,金额,支付方式\n2026-12-01 10:00:00,商店,购物,支出,25.00,银行卡\n';
-      const parsed = await App.billimport.parse({ arrayBuffer: () => Promise.resolve(new TextEncoder().encode(csv).buffer) });
-      const acc = App.store.getState().accounts.find(a => a.type === 'bank');
-      const imp1 = await App.billimport.importRows(parsed, acc.id, null);
-      const imp2 = await App.billimport.importRows(parsed, acc.id, null);
-      out.billImport = imp1.added === 1 && imp2.skipped === 1;
+      const parsed = App.billimport.parseBuffer(new TextEncoder().encode(csv), 'x.csv');
+      const planned = App.billimport.plan(parsed.records);
+      const imp1 = await App.billimport.commit(planned);
+      const planned2 = App.billimport.plan(App.billimport.parseBuffer(new TextEncoder().encode(csv), 'x.csv').records);
+      out.billImport = imp1.added === 1 && planned2.skipped['重复'] === 1;
 
       // 语音已下线，拍照/OCR 保留
       out.media = typeof App.media.pickPhoto === 'function' && typeof App.media.compress === 'function';
