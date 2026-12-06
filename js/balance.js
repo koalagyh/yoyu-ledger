@@ -68,6 +68,7 @@
     });
   }
 
+  // 资产 = 非负债账户 + 借出应收；负债按负数计（欠款越多越负）；净资产 = 资产 + 负债
   function totals() {
     var state = App.store.getState();
     var txs = visibleTransactions();
@@ -75,16 +76,17 @@
     App.store.getVisibleLedgerIds().forEach(function (lid) {
       state.accounts.filter(function (a) { return a.ledgerId === lid && !a.archived; }).forEach(function (a) {
         var v = a.balance * App.store.rateOf(a.currency);
-        if (a.type === 'liability') liability += v; else asset += v;
+        if (a.type === 'liability') liability -= Math.abs(v);
+        else asset += v;
       });
     });
     txs.forEach(function (t) {
       if (t.type !== 'loan' || t.loanStatus !== 'open') return;
-      var v = Number(t.amount || 0);
+      var v = Math.abs(Number(t.amount || 0));
       if (t.loanDirection === 'lend') asset += v;
-      else if (t.loanDirection === 'borrow') liability += v;
+      else if (t.loanDirection === 'borrow') liability -= v;
     });
-    return { asset: Math.round(asset), liability: Math.round(liability), net: Math.round(asset - liability) };
+    return { asset: Math.round(asset), liability: Math.round(liability), net: Math.round(asset + liability) };
   }
 
   function updateRatesOnline() {

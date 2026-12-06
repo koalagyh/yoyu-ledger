@@ -48,7 +48,7 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     assert.strictEqual(r.totals2.asset, 1122000, '加 100 美元按 7.2 折算 = 11220 元');
     assert.strictEqual(r.totals3.asset, 1122000, '借出 2000：现金转应收，总资产不变');
     assert.strictEqual(r.totals4.asset, 1222000, '借入 1000：现金资产增加 1000');
-    assert.strictEqual(r.totals4.liability, 100000, '借入 1000 产生 1000 应付负债');
+    assert.strictEqual(r.totals4.liability, -100000, '借入 1000 应计为 -1000 负债（负债以负数呈现）');
     assert.strictEqual(r.totals4.net, 1122000, '借入不改变净资产');
     assert.ok(r.viewText.includes('总资产') && r.viewText.includes('净资产'), '页面应显示资产负债汇总');
 

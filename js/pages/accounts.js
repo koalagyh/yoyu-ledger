@@ -40,13 +40,18 @@
 
   App.pages.accounts = function (view) {
     view.innerHTML = render();
-    view.querySelector('#add-account').onclick = openAccountSheet;
+    // 注意：不能直接把 openAccountSheet 当 onclick，否则会把点击事件当成账户对象传进去
+    view.querySelector('#add-account').onclick = function () { openAccountSheet(); };
     view.querySelector('#manage-rates').onclick = openRates;
     view.querySelectorAll('[data-acc]').forEach(function (row) {
-      row.onclick = function () { openAccountDetail(row.getAttribute('data-acc')); };
+      row.onclick = function () {
+        var a = App.store.accountById(row.getAttribute('data-acc'));
+        if (a) openAccountSheet(a);
+      };
     });
   };
 
+  // 点账户直接进编辑表单，余额可随手核对修改
   function openAccountSheet(account) {
     var isEdit = !!account;
     var opts = App.model.ACCOUNT_TYPES.map(function (t) {
@@ -59,14 +64,16 @@
         ['CNY', 'USD', 'EUR', 'HKD', 'JPY'].map(function (c) { return '<option' + (account && account.currency === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') +
       '</select></label>' +
       '<label class="field"><span>当前余额（元）</span><input id="a-bal" type="number" step="0.01" value="' + (account ? App.util.toYuan(account.balance) : 0) + '"></label>' +
-      '<button class="btn-primary" id="a-save" style="width:100%">保存</button>',
+      '<button class="btn-primary" id="a-save" style="width:100%">保存</button>' +
+      (isEdit ? '<button class="btn-ghost" id="a-txs" style="width:100%;margin-top:8px">查看该账户流水</button>' +
+        '<button class="btn-ghost" id="a-del" style="width:100%;margin-top:8px;color:var(--expense)">删除账户</button>' : ''),
       function (body, mask) {
         body.querySelector('#a-save').onclick = async function () {
           var name = body.querySelector('#a-name').value.trim();
           if (!name) return App.ui.toast('请输入账户名', 'error');
           var data = {
             id: account ? account.id : App.util.uid(),
-            ledgerId: App.store.getVisibleLedgerIds()[0],
+            ledgerId: account ? account.ledgerId : App.store.getVisibleLedgerIds()[0],
             name: name,
             type: body.querySelector('#a-type').value,
             currency: body.querySelector('#a-cur').value,
@@ -83,6 +90,16 @@
           mask.remove();
           App.router.go('accounts');
           App.ui.toast('已保存');
+        };
+        if (!isEdit) return;
+        body.querySelector('#a-txs').onclick = function () { mask.remove(); openAccountDetail(account.id); };
+        body.querySelector('#a-del').onclick = function () {
+          var used = App.store.getState().transactions.some(function (t) { return t.accountId === account.id || t.toAccountId === account.id; });
+          if (used) return App.ui.toast('该账户已有流水，不能删除', 'error');
+          App.ui.confirmBox('删除账户「' + account.name + '」？', async function () {
+            await App.store.remove('accounts', account.id);
+            mask.remove(); App.router.go('accounts');
+          });
         };
       });
   }
@@ -102,18 +119,9 @@
     App.ui.sheet(a.name,
       '<div class="card"><div class="row"><span>当前余额</span><strong>' + App.util.fmtMoney(a.balance, { currency: a.currency }) + '</strong></div>' +
       (a.currency !== 'CNY' ? '<div class="row tx-sub"><span>折合 CNY</span><span>' + App.util.fmtMoney(a.balance * App.store.rateOf(a.currency)) + '</span></div>' : '') +
-      '</div><div class="row"><h3>流水</h3><div><button class="link-btn" id="edit-acc">编辑</button>' +
-      '<button class="link-btn" id="del-acc">删除</button></div></div>' + list,
+      '</div><div class="row" style="margin-bottom:8px"><h3>流水</h3><button class="link-btn" id="back-edit">编辑账户</button></div>' + list,
       function (body, mask) {
-        body.querySelector('#edit-acc').onclick = function () { mask.remove(); openAccountSheet(a); };
-        body.querySelector('#del-acc').onclick = function () {
-          var used = App.store.getState().transactions.some(function (t) { return t.accountId === id || t.toAccountId === id; });
-          if (used) return App.ui.toast('该账户已有流水，不能删除', 'error');
-          App.ui.confirmBox('删除账户「' + a.name + '」？', async function () {
-            await App.store.remove('accounts', id);
-            mask.remove(); App.router.go('accounts');
-          });
-        };
+        body.querySelector('#back-edit').onclick = function () { mask.remove(); openAccountSheet(a); };
       });
   }
 
