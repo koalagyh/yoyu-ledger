@@ -2,9 +2,13 @@
   'use strict';
 
   var DB_NAME = 'ledger-app';
-  // v2：预算、自动记账草稿；onupgradeneeded 只补新仓库，旧数据原样保留
-  var DB_VERSION = 2;
+  // v2：预算、自动记账草稿；v3：同步变更队列
+  // onupgradeneeded 只补新仓库，旧数据原样保留
+  var DB_VERSION = 3;
   var STORES = ['ledgers', 'accounts', 'categories', 'transactions', 'recurringRules', 'exchangeRates', 'settings', 'adjustments', 'budgets', 'autoDrafts'];
+  // 同步用的变更队列，不属于业务数据，不进 store.state，也不进备份
+  var EXTRA_STORES = ['changes'];
+  var ALL_STORES = STORES.concat(EXTRA_STORES);
   var LS_PREFIX = 'ledger-app:';
 
   var backendPromise = null;
@@ -54,7 +58,7 @@
         var req = indexedDB.open(DB_NAME, DB_VERSION);
         req.onupgradeneeded = function () {
           var db = req.result;
-          STORES.forEach(function (name) {
+          ALL_STORES.forEach(function (name) {
             if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
           });
         };
@@ -106,8 +110,8 @@
         },
         clearAll: function () {
           return new Promise(function (resolve, reject) {
-            var t = db.transaction(STORES, 'readwrite');
-            STORES.forEach(function (s) { t.objectStore(s).clear(); });
+            var t = db.transaction(ALL_STORES, 'readwrite');
+            ALL_STORES.forEach(function (s) { t.objectStore(s).clear(); });
             t.oncomplete = function () { resolve(true); };
             t.onerror = function () { reject(t.error); };
           });
@@ -161,7 +165,7 @@
         return Promise.resolve(id);
       },
       clearAll: function () {
-        STORES.forEach(function (name) { writeStore(name, {}); });
+        ALL_STORES.forEach(function (name) { writeStore(name, {}); });
         return Promise.resolve(true);
       }
     };
@@ -171,7 +175,7 @@
 
   function memoryBackend() {
     var mem = {};
-    STORES.forEach(function (n) { mem[n] = {}; });
+    ALL_STORES.forEach(function (n) { mem[n] = {}; });
     return {
       kind: 'memory',
       getAll: function (store) {
