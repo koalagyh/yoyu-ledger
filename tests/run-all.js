@@ -40,7 +40,8 @@ const tests = [
   'p35-budget.test.js',
   'p36-ai.test.js',
   'p37-ocr.test.js',
-  'p38-native-bridge.test.js'
+  'p38-native-bridge.test.js',
+  'p39-android-shell.test.js'
 ];
 
 let failed = 0;

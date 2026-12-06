@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 账本封面 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,30 L68,30 A6,6 0 0 1 74,36 L74,72 A6,6 0 0 1 68,78 L32,78 A4,4 0 0 1 28,74 L28,34 A4,4 0 0 1 32,30 Z" />
+    <!-- 书脊 -->
+    <path
+        android:fillColor="#D6E2FF"
+        android:pathData="M36,30 L42,30 L42,78 L36,78 Z" />
+    <!-- 记账横线 -->
+    <path
+        android:fillColor="#2F6BFF"
+        android:pathData="M49,42 L66,42 L66,46 L49,46 Z" />
+    <path
+        android:fillColor="#8FA9E8"
+        android:pathData="M49,52 L66,52 L66,56 L49,56 Z" />
+    <!-- 金额上扬 -->
+    <path
+        android:fillColor="#2F6BFF"
+        android:pathData="M49,62 L53,62 L53,70 L49,70 Z M56,58 L60,58 L60,70 L56,70 Z M63,54 L67,54 L67,70 L63,70 Z" />
+</vector>

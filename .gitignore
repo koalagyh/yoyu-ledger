@@ -11,3 +11,12 @@ desktop.ini
 # 测试过程产生的临时截图
 preview-*.png
 tmp-*.png
+
+# Android 构建产物（源码进仓库，产物不进）
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+dist/

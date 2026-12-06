@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'cn.ledger.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'cn.ledger.app'
+        minSdk 26
+        targetSdk 34
+        versionCode 2
+        versionName '2.0.0'
+    }
+
+    buildTypes {
+        debug {
+            // 调试包用系统 debug 证书签名，可直接安装
+        }
+        release {
+            minifyEnabled false
+            // 个人自用：发布包先用 debug 证书，方便直接安装；上架前替换成自己的 keystore
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.10.0'
+    // 离线中文 OCR（不依赖 Google Play 服务，国内可直接用）
+    implementation 'com.google.mlkit:text-recognition-chinese:16.0.0'
+}
