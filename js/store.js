@@ -18,7 +18,23 @@
       names.forEach(function (n, i) { state[n] = n === 'settings' ? (arrays[i][0] || null) : arrays[i]; });
       if (!state.ledgers.length) return seed();
       if (!state.settings) state.settings = App.model.createDefaultSettings(state.ledgers[0].id);
-      return state;
+      return migrateLiabilitySign().then(function () { return state; });
+    });
+  }
+
+  // 旧数据里负债账户余额存的是正数，统一改成负数（只执行一次）
+  function migrateLiabilitySign() {
+    if (!state.settings || state.settings.liabilitySignV2) return Promise.resolve();
+    var fixes = state.accounts.filter(function (a) {
+      return a.type === 'liability' && Number(a.balance) > 0;
+    }).map(function (a) { return Object.assign({}, a, { balance: -Math.abs(a.balance) }); });
+    var p = fixes.length ? App.db.bulkPut({ accounts: fixes }) : Promise.resolve();
+    return p.then(function () {
+      fixes.forEach(function (f) {
+        var i = state.accounts.findIndex(function (a) { return a.id === f.id; });
+        if (i >= 0) state.accounts[i] = f;
+      });
+      return saveSettings({ liabilitySignV2: true });
     });
   }
 
@@ -82,6 +98,15 @@
   function accountById(id) { return state.accounts.find(function (a) { return a.id === id; }); }
   function categoryById(id) { return state.categories.find(function (c) { return c.id === id; }); }
 
+  function accountTypes() {
+    var list = (state.settings && state.settings.accountTypes) || App.model.ACCOUNT_TYPES;
+    return list.slice();
+  }
+
+  function saveAccountTypes(list) {
+    return saveSettings({ accountTypes: list });
+  }
+
   function resetForTest() {
     state.ledgers = []; state.accounts = []; state.categories = []; state.transactions = [];
     state.recurringRules = []; state.exchangeRates = []; state.settings = null; state.adjustments = [];
@@ -89,5 +114,5 @@
   }
 
   App.store = { getState, onChange, load, seed, save, saveSettings, remove,
-    getVisibleLedgerIds, visible, rateOf, accountById, categoryById, resetForTest };
+    getVisibleLedgerIds, visible, rateOf, accountById, categoryById, accountTypes, saveAccountTypes, resetForTest };
 })(window.App = window.App || {});

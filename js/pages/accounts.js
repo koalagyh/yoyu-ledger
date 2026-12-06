@@ -2,8 +2,10 @@
   'use strict';
   App.pages = App.pages || {};
 
+  function types() { return App.store.accountTypes(); }
+
   function typeName(id) {
-    var t = App.model.ACCOUNT_TYPES.find(function (x) { return x.id === id; });
+    var t = types().find(function (x) { return x.id === id; });
     return t ? t.name : '其他';
   }
 
@@ -22,19 +24,34 @@
       '</div>' +
       '<div class="row" style="margin-bottom:10px"><h3>账户</h3><button class="link-btn" id="add-account">+ 新增账户</button></div>';
 
-    App.model.ACCOUNT_TYPES.forEach(function (t) {
-      var list = groups[t.id];
-      if (!list || !list.length) return;
-      html += '<div class="card"><div class="group-title">' + t.name + ' <span class="muted">' + list.length + '</span></div>';
-      list.forEach(function (a) {
+    var list = types();
+    list.forEach(function (t) {
+      var group = groups[t.id];
+      if (!group || !group.length) return;
+      html += '<div class="card"><div class="group-title">' + App.util.escapeHtml(t.name) + ' <span class="muted">' + group.length + '</span></div>';
+      group.forEach(function (a) {
+        var sub = a.currency + (a.currency !== 'CNY' ? ' ≈ ' + App.util.fmtMoney(a.balance * App.store.rateOf(a.currency)) : '');
+        if (a.type === 'liability') sub = '欠款 · ' + sub;
         html += '<div class="acc-row" data-acc="' + a.id + '"><div><div>' + App.util.escapeHtml(a.name) + '</div>' +
-          '<div class="tx-sub">' + a.currency + (a.currency !== 'CNY' ? ' ≈ ' + App.util.fmtMoney(a.balance * App.store.rateOf(a.currency)) : '') + '</div></div>' +
+          '<div class="tx-sub">' + App.util.escapeHtml(sub) + '</div></div>' +
+          '<div class="acc-balance' + (Number(a.balance) < 0 ? ' expense' : '') + '">' + App.util.fmtMoney(a.balance, { currency: a.currency }) + '</div></div>';
+      });
+      html += '</div>';
+    });
+    // 类型被删掉但账户还在的，兜底归到「其他」
+    var orphan = Object.keys(groups).filter(function (k) { return !list.some(function (t) { return t.id === k; }); });
+    orphan.forEach(function (k) {
+      html += '<div class="card"><div class="group-title">其他 <span class="muted">' + groups[k].length + '</span></div>';
+      groups[k].forEach(function (a) {
+        html += '<div class="acc-row" data-acc="' + a.id + '"><div><div>' + App.util.escapeHtml(a.name) + '</div>' +
+          '<div class="tx-sub">' + a.currency + '</div></div>' +
           '<div class="acc-balance">' + App.util.fmtMoney(a.balance, { currency: a.currency }) + '</div></div>';
       });
       html += '</div>';
     });
 
-    html += '<div class="card"><button class="btn-ghost" id="manage-rates" style="width:100%">汇率管理</button></div>';
+    html += '<div class="card"><button class="btn-ghost" id="manage-rates" style="width:100%">汇率管理</button>' +
+      '<button class="btn-ghost" id="manage-types" style="width:100%;margin-top:8px">账户类型管理</button></div>';
     return html;
   }
 
@@ -43,6 +60,8 @@
     // 注意：不能直接把 openAccountSheet 当 onclick，否则会把点击事件当成账户对象传进去
     view.querySelector('#add-account').onclick = function () { openAccountSheet(); };
     view.querySelector('#manage-rates').onclick = openRates;
+    var mt = view.querySelector('#manage-types');
+    if (mt) mt.onclick = function () { openTypeManager(); };
     view.querySelectorAll('[data-acc]').forEach(function (row) {
       row.onclick = function () {
         var a = App.store.accountById(row.getAttribute('data-acc'));
@@ -54,30 +73,46 @@
   // 点账户直接进编辑表单，余额可随手核对修改
   function openAccountSheet(account) {
     var isEdit = !!account;
-    var opts = App.model.ACCOUNT_TYPES.map(function (t) {
-      return '<option value="' + t.id + '"' + (account && account.type === t.id ? ' selected' : '') + '>' + t.name + '</option>';
+    var curType = account ? account.type : (types()[0] || {}).id;
+    var opts = types().map(function (t) {
+      return '<option value="' + t.id + '"' + (curType === t.id ? ' selected' : '') + '>' + App.util.escapeHtml(t.name) + '</option>';
     }).join('');
+    // 负债账户按「欠款」录正数，存进去是负数
+    var balValue = account ? Math.abs(App.util.toYuan(account.balance)) : 0;
     App.ui.sheet(isEdit ? '编辑账户' : '新增账户',
       '<label class="field"><span>账户名称</span><input id="a-name" value="' + (account ? App.util.escapeHtml(account.name) : '') + '"></label>' +
-      '<label class="field"><span>类型</span><select id="a-type">' + opts + '</select></label>' +
+      '<div class="field"><span>类型 <button class="link-btn" id="a-types" type="button">管理类型</button></span><select id="a-type">' + opts + '</select></div>' +
       '<label class="field"><span>币种</span><select id="a-cur">' +
         ['CNY', 'USD', 'EUR', 'HKD', 'JPY'].map(function (c) { return '<option' + (account && account.currency === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') +
       '</select></label>' +
-      '<label class="field"><span>当前余额（元）</span><input id="a-bal" type="number" step="0.01" value="' + (account ? App.util.toYuan(account.balance) : 0) + '"></label>' +
+      '<label class="field"><span id="a-bal-label">' + (curType === 'liability' ? '当前欠款（元，填正数）' : '当前余额（元）') + '</span>' +
+        '<input id="a-bal" type="number" step="0.01" value="' + balValue + '"></label>' +
       '<button class="btn-primary" id="a-save" style="width:100%">保存</button>' +
       (isEdit ? '<button class="btn-ghost" id="a-txs" style="width:100%;margin-top:8px">查看该账户流水</button>' +
         '<button class="btn-ghost" id="a-del" style="width:100%;margin-top:8px;color:var(--expense)">删除账户</button>' : ''),
       function (body, mask) {
+        var typeSel = body.querySelector('#a-type');
+        typeSel.onchange = function () {
+          body.querySelector('#a-bal-label').textContent = typeSel.value === 'liability' ? '当前欠款（元，填正数）' : '当前余额（元）';
+        };
+        body.querySelector('#a-types').onclick = function (e) {
+          e.preventDefault();
+          mask.remove();
+          openTypeManager(account);
+        };
         body.querySelector('#a-save').onclick = async function () {
           var name = body.querySelector('#a-name').value.trim();
           if (!name) return App.ui.toast('请输入账户名', 'error');
+          var type = typeSel.value;
+          var cents = App.util.toCents(body.querySelector('#a-bal').value);
+          if (type === 'liability') cents = -Math.abs(cents);
           var data = {
             id: account ? account.id : App.util.uid(),
             ledgerId: account ? account.ledgerId : App.store.getVisibleLedgerIds()[0],
             name: name,
-            type: body.querySelector('#a-type').value,
+            type: type,
             currency: body.querySelector('#a-cur').value,
-            balance: App.util.toCents(body.querySelector('#a-bal').value),
+            balance: cents,
             sort: account ? account.sort : 99,
             archived: false,
             createdAt: account ? account.createdAt : Date.now()
@@ -102,6 +137,54 @@
           });
         };
       });
+  }
+
+  // 账户类型管理：可自定义增删（「负债」类型参与资产/负债计算，不允许删）
+  function openTypeManager(backTo) {
+    function listHtml() {
+      return types().map(function (t) {
+        var used = App.store.getState().accounts.some(function (a) { return a.type === t.id; });
+        var canDel = t.id !== 'liability' && !used;
+        return '<div class="rule-row"><span>' + App.util.escapeHtml(t.name) +
+          (used ? ' <span class="muted">（有账户在用）</span>' : '') + '</span>' +
+          '<button class="link-btn" data-deltype="' + t.id + '"' + (canDel ? '' : ' disabled style="opacity:.35;cursor:not-allowed"') + '>删除</button></div>';
+      }).join('');
+    }
+    var mask = App.ui.sheet('账户类型', '<div id="type-list">' + listHtml() + '</div>' +
+      '<label class="field" style="margin-top:12px"><span>新增类型</span><input id="new-type" placeholder="例如：公积金、股票账户"></label>' +
+      '<button class="btn-primary" id="add-type" style="width:100%">添加类型</button>',
+      function (body, m) {
+        function rebind() {
+          body.querySelector('#type-list').innerHTML = listHtml();
+          body.querySelectorAll('[data-deltype]').forEach(function (b) {
+            b.onclick = function () {
+              if (b.disabled) return App.ui.toast('该类型有账户在用，先改掉那些账户的类型', 'error');
+              var id = b.getAttribute('data-deltype');
+              var next = types().filter(function (t) { return t.id !== id; });
+              App.store.saveAccountTypes(next).then(function () {
+                rebind();
+                App.ui.toast('已删除类型');
+              });
+            };
+          });
+        }
+        rebind();
+        body.querySelector('#add-type').onclick = function () {
+          var input = body.querySelector('#new-type');
+          var name = input.value.trim();
+          if (!name) return input.focus();
+          var next = types().concat([{ id: 't-' + App.util.uid(), name: name }]);
+          App.store.saveAccountTypes(next).then(function () {
+            input.value = '';
+            rebind();
+            App.ui.toast('已添加类型');
+          });
+        };
+        m.addEventListener('click', function (e) {
+          if (e.target === m) { m.remove(); if (backTo !== undefined) App.router.go('accounts'); }
+        });
+      });
+    return mask;
   }
 
   function openAccountDetail(id) {
