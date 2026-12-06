@@ -55,7 +55,7 @@
     mask.querySelector('[data-yes]').onclick = function () { mask.remove(); onYes(); };
   }
 
-  function sheet(title, contentHtml, onMount) {
+  function sheet(title, contentHtml, onMount, onClose) {
     var mask = document.createElement('div');
     mask.className = 'modal-mask sheet-mask';
     mask.innerHTML = '<div class="sheet"><div class="sheet-head"><span>' + App.util.escapeHtml(title) +
@@ -63,8 +63,12 @@
     var body = mask.querySelector('.sheet-body');
     body.innerHTML = contentHtml;
     document.body.appendChild(mask);
-    mask.querySelector('.sheet-close').onclick = function () { mask.remove(); };
-    mask.addEventListener('click', function (e) { if (e.target === mask) mask.remove(); });
+    function close() {
+      if (onClose) onClose();
+      if (mask.parentNode) mask.remove();
+    }
+    mask.querySelector('.sheet-close').onclick = close;
+    mask.addEventListener('click', function (e) { if (e.target === mask) close(); });
     if (onMount) onMount(body, mask);
     return mask;
   }

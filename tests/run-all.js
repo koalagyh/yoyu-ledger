@@ -32,7 +32,8 @@ const tests = [
   'p27-loan-column.test.js',
   'p28-loan-account.test.js',
   'p29-partial-repay.test.js',
-  'p30-repay-flow.test.js'
+  'p30-repay-flow.test.js',
+  'p31-close-autosave.test.js'
 ];
 
 let failed = 0;

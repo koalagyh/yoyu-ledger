@@ -5,6 +5,9 @@
   var draft = null;
   var editingId = null;
   var currentSheet = null;
+  var currentBody = null;
+  var currentSync = null;
+  var saving = false;
   var catDelMode = false;
 
   function emptyDraft() {
@@ -64,8 +67,14 @@
       }).join('') + '</div>';
   }
 
+  function clearSheet() {
+    currentSheet = null; currentBody = null; currentSync = null;
+  }
+
   function openSheet(editId) {
-    if (currentSheet && currentSheet.parentNode) { currentSheet.remove(); currentSheet = null; }
+    if (currentSheet && currentSheet.parentNode) currentSheet.remove();
+    clearSheet();
+    saving = false;
     editingId = editId || null;
     catDelMode = false;
     if (editId) {
@@ -79,7 +88,27 @@
     }
     currentSheet = App.ui.sheet(editId ? '编辑流水' : '记一笔', '<div id="record-body"></div>', function (body) {
       renderBody(body);
+    }, function () {
+      // 点 X / 点遮罩退出时，已经填好的这一笔直接保存，不用再点「保存」
+      if (currentSync && currentBody) currentSync();
+      if (!canAutoSave()) return clearSheet();
+      save('auto');
     });
+  }
+
+  // 只有能形成一条完整流水时才自动保存；空草稿直接关掉，不弹「请输入金额」
+  function canAutoSave() {
+    var d = draft;
+    if (!d || !d.accountId) return false;
+    if (d.type === 'loan' && (d.loanAction === 'partial' || d.loanAction === 'settled')) {
+      var ledger = App.store.getVisibleLedgerIds()[0];
+      var acc = d.loanAccountId ? App.store.accountById(d.loanAccountId) : App.loans.findAccount(d.counterparty, ledger);
+      return !!acc && (d.loanAction === 'settled' || d.amount > 0);
+    }
+    if (!(d.amount > 0)) return false;
+    if ((d.type === 'expense' || d.type === 'income') && !d.categoryId) return false;
+    if (d.type === 'transfer' && (!d.toAccountId || d.toAccountId === d.accountId)) return false;
+    return true;
   }
 
   function renderBody(body) {
@@ -180,6 +209,8 @@
 
   function bindFields(container) {
     var d = draft;
+    currentBody = container;
+    currentSync = sync;
     container.querySelectorAll('[data-cat]').forEach(function (b) {
       b.onclick = function () { d.categoryId = b.getAttribute('data-cat'); d.subCategoryId = null; renderFields(container); };
     });
@@ -267,7 +298,8 @@
     };
   }
 
-  function save() {
+  function save(mode) {
+    if (saving) return;
     var d = draft;
     var loanAction = d.type === 'loan' ? (d.loanAction || 'open') : 'open';
     // 已结清是一次还清剩余，不需要再填金额
@@ -283,18 +315,25 @@
     if (d.type === 'loan' && (loanAction === 'partial' || loanAction === 'settled')) {
       var acc = d.loanAccountId ? App.store.accountById(d.loanAccountId) : App.loans.findAccount(d.counterparty, ledger);
       if (!acc) return App.ui.toast('还没有这个人的借款，请先记一笔借出', 'error');
+      saving = true;
       var chainPay = loanAction === 'settled' ? App.loans.settleAccount(acc.id, d.date)
         : App.loans.repayAccount(acc.id, d.amount, d.date);
       chainPay.then(function (left) {
         if (Array.isArray(left)) left = 0;
-        if (currentSheet) { currentSheet.remove(); currentSheet = null; }
+        saving = false;
+        if (currentSheet) currentSheet.remove();
+        clearSheet();
         App.ui.toast(left > 0 ? '已结算，还有 ' + App.util.fmtMoney(left) + ' 未结清'
-          : (loanAction === 'settled' ? '已全部结清' : '已部分结算'));
+          : (mode === 'auto' ? '已自动结算' : (loanAction === 'settled' ? '已全部结清' : '已部分结算')));
         App.router.go('home');
-      }).catch(function (err) { App.ui.toast(err.message, 'error'); });
+      }).catch(function (err) {
+        saving = false;
+        App.ui.toast(err.message, 'error');
+      });
       return;
     }
 
+    saving = true;
     var fromAcc = App.store.accountById(d.accountId);
     var toAcc = App.store.accountById(d.toAccountId);
     var tx = Object.assign({}, d, {
@@ -326,11 +365,16 @@
         if (d.recurring) return App.recurring.saveRule(d.recurring, tx);
       })
       .then(function () {
-        if (currentSheet) { currentSheet.remove(); currentSheet = null; }
-        App.ui.toast(editingId ? '已更新' : '已记账');
+        saving = false;
+        if (currentSheet) currentSheet.remove();
+        clearSheet();
+        App.ui.toast(mode === 'auto' ? '已自动保存' : (editingId ? '已更新' : '已记账'));
         App.router.go('home');
       })
-      .catch(function (e) { App.ui.toast('保存失败：' + e.message, 'error'); });
+      .catch(function (e) {
+        saving = false;
+        App.ui.toast('保存失败：' + e.message, 'error');
+      });
   }
 
   // 记住最近用过的账户，下次记账排最前
