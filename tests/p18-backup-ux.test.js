@@ -38,28 +38,27 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     assert.strictEqual(panel.hasLedgerMgmt, false, '账本管理应移出备份页');
     assert.strictEqual(panel.hasImportLedger, false, '导入他人账本应移出备份页');
 
-    // 2) 点导出 → 出现「导出完成」反馈，含文件名、格式、保存位置说明
-    // 自动化环境无法操作「另存为」系统对话框，这里走普通下载分支（真实浏览器的兜底路径）
+    // 2) 点导出 → 进入保存方式选择（另存为不可用时），含文件名与格式说明
+    // 自动化环境无法操作「另存为」系统对话框，这里走受限环境的兜底路径
     await page.evaluate(() => App.backup._setPicker(false));
     await page.click('#bk-export');
-    await page.waitForSelector('#exp-name', { timeout: 5000 });
+    await page.waitForSelector('#sv-text', { timeout: 5000 });
     const exported = await page.evaluate(() => ({
       title: document.querySelector('.sheet-head span').textContent,
-      name: document.querySelector('#exp-name').textContent,
-      where: document.querySelector('#exp-where').textContent,
-      body: document.querySelector('.sheet-body').textContent
+      text: document.querySelector('.sheet-body').textContent,
+      json: document.querySelector('#sv-text').value
     }));
-    assert.strictEqual(exported.title, '导出完成', '导出后应有明确结果反馈');
-    assert.ok(/^账本备份-\d{4}-\d{2}-\d{2}\.json$/.test(exported.name), '应显示具体文件名，实际：' + exported.name);
-    assert.ok(exported.body.includes('.json'), '应说明格式为 .json');
-    assert.ok(/下载|位置|保存/.test(exported.where), '应说明保存到哪儿，实际：' + exported.where);
+    assert.strictEqual(exported.title, '保存备份', '不能选位置时也应给出明确的保存方式');
+    assert.ok(exported.text.includes('账本备份-'), '应显示文件名，实际：' + exported.text.slice(0, 120));
+    assert.ok(exported.text.includes('.json'), '应说明格式为 .json');
+    assert.ok(exported.json.includes('"app": "personal-ledger"'), '应给出可复制的完整备份内容');
 
     // 3) 备份时间被记录，重开面板能看到
     const stamp = await page.evaluate(async () => {
+      document.querySelector('#sv-download').click();
       await new Promise(r => setTimeout(r, 200));
       const at = App.store.getState().settings.lastBackupAt;
-      document.querySelector('#exp-ok').click();
-      await new Promise(r => setTimeout(r, 100));
+      Array.prototype.slice.call(document.querySelectorAll('.sheet-mask')).forEach(m => m.remove());
       App.pages.backup.openPanel();
       await new Promise(r => setTimeout(r, 100));
       return { at, shown: document.querySelector('#last-backup').textContent };

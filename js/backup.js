@@ -20,23 +20,53 @@
   // 是否优先使用「另存为」对话框让用户选位置（测试环境可关掉，走普通下载）
   var pickerEnabled = true;
 
-  // 导出：优先让用户自己选保存位置；浏览器不支持时走普通下载，并明确告知去哪儿找
+  // 受限环境（预览面板沙箱等）不能弹「另存为」：给两种真正可行的保存方式
+  function showSaveFallback(payload, blob, name) {
+    var json = JSON.stringify(payload, null, 2);
+    var previous = Array.prototype.slice.call(document.querySelectorAll('.sheet-mask'));
+    previous.forEach(function (m) { m.remove(); });
+    App.ui.sheet('保存备份',
+      '<div class="tx-sub">当前环境不能直接选择保存位置（常见于预览面板的沙箱窗口）。请选一种方式：</div>' +
+      '<button class="btn-primary" id="sv-copy" style="width:100%;margin-top:12px">复制备份内容（推荐）</button>' +
+      '<div class="tx-sub" style="margin-top:6px">粘贴到记事本 / Word，另存为 <b>' + App.util.escapeHtml(name) + '</b>，编码选 UTF-8。</div>' +
+      '<button class="btn-ghost" id="sv-download" style="width:100%;margin-top:12px">下载到浏览器默认目录</button>' +
+      '<div class="tx-sub" style="margin-top:6px">如果下载文件夹里没有文件，说明当前环境禁止下载，请用上面的复制方式。</div>' +
+      '<div class="tx-sub" id="sv-result" style="margin-top:8px"></div>' +
+      '<label class="field" style="margin-top:12px"><span>备份内容（也可手动全选复制）</span>' +
+        '<textarea id="sv-text" readonly style="width:100%;height:110px;font-size:11px;font-family:monospace;border:1px solid var(--border);border-radius:8px;padding:8px">' +
+        App.util.escapeHtml(json) + '</textarea></label>',
+      function (body) {
+        body.querySelector('#sv-copy').onclick = function () {
+          var ta = body.querySelector('#sv-text');
+          ta.focus(); ta.select();
+          var ok = false;
+          try { ok = document.execCommand('copy'); } catch (e) { }
+          function done(copied) {
+            body.querySelector('#sv-result').textContent = copied
+              ? '已复制。打开记事本粘贴，另存为 ' + name + '（编码 UTF-8）。'
+              : '自动复制失败，请手动全选下面的内容并复制。';
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(json).then(function () { done(true); }, function () { done(ok); });
+          } else done(ok);
+        };
+        body.querySelector('#sv-download').onclick = function () {
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = name;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+          markBackup();
+          body.querySelector('#sv-result').textContent = '已发起下载。若下载文件夹里没有该文件，请改用「复制备份内容」。';
+        };
+      });
+  }
+
+  // 导出：优先让用户自己选保存位置；不能选时给明确的替代方式
   function download() {
     var payload = exportData();
-    var json = JSON.stringify(payload, null, 2);
     var name = '账本备份-' + App.util.dateStr() + '.json';
-    var blob = new Blob([json], { type: 'application/json' });
-
-    function plainDownload() {
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = name;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-      markBackup();
-      showExported(name, null);
-    }
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
 
     if (pickerEnabled && window.showSaveFilePicker && window.isSecureContext) {
       return window.showSaveFilePicker({
@@ -50,11 +80,11 @@
           showExported(name, handle.name || name);
         });
       }).catch(function (err) {
-        if (err && (err.name === 'AbortError' || err.name === 'NotAllowedError')) return; // 用户取消
-        plainDownload();
+        if (err && err.name === 'AbortError') return; // 用户主动取消
+        showSaveFallback(payload, blob, name);
       });
     }
-    plainDownload();
+    showSaveFallback(payload, blob, name);
     return payload;
   }
 
