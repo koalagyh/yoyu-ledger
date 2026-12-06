@@ -55,7 +55,8 @@ const tests = [
   'p51-account-off.test.js',
   'p52-tx-gesture.test.js',
   'p53-voice-off.test.js',
-  'p54-bill-import.test.js'
+  'p54-bill-import.test.js',
+  'p55-stats-report.test.js'
 ];
 
 let failed = 0;

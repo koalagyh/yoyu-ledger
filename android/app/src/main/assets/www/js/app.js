@@ -2,7 +2,7 @@
   'use strict';
 
   // 与 android/app/build.gradle 的 versionName 保持一致，关于卡片会显示
-  App.version = '2.3.0';
+  App.version = '2.4.0';
 
   var KIND_TEXT = {
     idb: 'IndexedDB（本机数据库）',
