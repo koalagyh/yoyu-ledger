@@ -150,23 +150,30 @@
 
   function openAuth(mode) {
     var isRegister = mode === 'register';
+    var isCode = mode === 'code';
+    var needCode = isRegister || isCode;
+    var title = isRegister ? '注册账号' : (isCode ? '验证码登录' : '登录账号');
+    var intro = isRegister
+      ? '注册后本机账本会自动上传；换手机用同一手机号登录即可拉回。'
+      : isCode
+        ? '手机号没注册过会自动建号，不用设密码。换手机用同一号码收码就能拉回记录。'
+        : '登录后换设备用同一手机号，历史记录自动同步回来。';
     var html =
-      '<div class="tx-sub" style="margin-bottom:10px">' + (isRegister
-        ? '注册后本机账本会自动上传；换手机用同一手机号登录即可拉回。'
-        : '登录后换设备用同一手机号，历史记录自动同步回来。') + '</div>' +
+      '<div class="tx-sub" style="margin-bottom:10px">' + intro + '</div>' +
       '<label class="field"><span>手机号</span><input id="ac-phone" type="tel" inputmode="numeric" maxlength="11" placeholder="11 位手机号"></label>' +
-      (isRegister
+      (needCode
         ? '<div class="field"><span>验证码</span><div class="row" style="gap:8px">' +
             '<input id="ac-code" inputmode="numeric" maxlength="6" placeholder="6 位验证码" style="flex:1">' +
             '<button class="btn-ghost" id="ac-send" style="white-space:nowrap">发送验证码</button></div></div>'
         : '') +
-      '<label class="field"><span>密码</span><input id="ac-pwd" type="password" placeholder="至少 6 位"></label>' +
+      (isCode ? '' : '<label class="field"><span>密码</span><input id="ac-pwd" type="password" placeholder="至少 6 位"></label>') +
       '<button class="btn-primary" id="ac-submit" style="width:100%;margin-top:10px">' + (isRegister ? '注册并登录' : '登录') + '</button>' +
       '<button class="btn-ghost" id="ac-switch" style="width:100%;margin-top:8px">' +
-        (isRegister ? '已有账号？去登录' : '没有账号？注册一个') + '</button>' +
+        (isRegister ? '已有账号？去登录' : (isCode ? '用密码登录' : '没有账号？注册一个')) + '</button>' +
+      (isCode ? '' : '<button class="btn-ghost" id="ac-code-mode" style="width:100%;margin-top:8px">用验证码登录（免密码）</button>') +
       '<div class="tx-sub" id="ac-hint" style="margin-top:8px"></div>';
 
-    App.ui.sheet(isRegister ? '注册账号' : '登录账号', html, function (body, mask) {
+    App.ui.sheet(title, html, function (body, mask) {
       var hint = body.querySelector('#ac-hint');
       var btn = body.querySelector('#ac-submit');
       var sendBtn = body.querySelector('#ac-send');
@@ -174,12 +181,20 @@
         mask.remove();
         openAuth(isRegister ? 'login' : 'register');
       };
+      var codeModeBtn = body.querySelector('#ac-code-mode');
+      if (codeModeBtn) {
+        codeModeBtn.onclick = function () {
+          mask.remove();
+          openAuth('code');
+        };
+      }
       if (sendBtn) {
         sendBtn.onclick = function () {
           var phone = body.querySelector('#ac-phone').value.trim();
           sendBtn.disabled = true;
           hint.textContent = '正在发送验证码…';
-          App.cloud.requestCode(phone, 'register').then(function (r) {
+          // 注册和登录用不同用途的验证码，云端分开存，互不顶掉
+          App.cloud.requestCode(phone, isRegister ? 'register' : 'login').then(function (r) {
             // 演练模式没有短信通道，直接把验证码回显出来并填好
             if (r.devCode) {
               hint.textContent = '演练模式验证码：' + r.devCode;
@@ -196,17 +211,25 @@
       }
       btn.onclick = function () {
         var phone = body.querySelector('#ac-phone').value.trim();
-        var pwd = body.querySelector('#ac-pwd').value;
-        var code = isRegister ? body.querySelector('#ac-code').value.trim() : '';
+        var pwdEl = body.querySelector('#ac-pwd');
+        var pwd = pwdEl ? pwdEl.value : '';
+        var codeEl = body.querySelector('#ac-code');
+        var code = codeEl ? codeEl.value.trim() : '';
         btn.disabled = true;
         hint.textContent = isRegister ? '正在注册…' : '正在登录…';
-        var task = isRegister ? App.cloud.register(phone, pwd, code) : App.cloud.login(phone, pwd);
-        task.then(function () {
+        var task = isRegister
+          ? App.cloud.register(phone, pwd, code)
+          : (isCode ? App.cloud.loginByCode(phone, code) : App.cloud.login(phone, pwd));
+        task.then(function (r) {
           hint.textContent = '正在同步…';
-          return App.cloud.syncNow();
-        }).then(function (r) {
+          return App.cloud.syncNow().then(function (sync) {
+            return { sync: sync, auth: r };
+          });
+        }).then(function (res) {
           mask.remove();
-          App.ui.toast('已登录，同步 ' + (r.pushed || 0) + ' 条，拉回 ' + (r.pulled || 0) + ' 条');
+          var sync = res.sync || {};
+          var prefix = res.auth && res.auth.isNew ? '新账号已创建，' : '已登录，';
+          App.ui.toast(prefix + '同步 ' + (sync.pushed || 0) + ' 条，拉回 ' + (sync.pulled || 0) + ' 条');
           App.router.go('mine');
         }).catch(function (e) {
           btn.disabled = false;
@@ -247,7 +270,7 @@
         });
       };
       body.querySelector('#ac-rebind').onclick = function () { mask.remove(); openRebind(); };
-      body.querySelector('#ac-delete').onclick = function () { mask.remove(); openDeleteAccount(); };
+      body.querySelector('#ac-delete').onclick = function () { mask.remove(); openDeleteAccount(st); };
       body.querySelector('#ac-logout').onclick = function () {
         App.cloud.logout().then(function () {
           mask.remove();
@@ -289,11 +312,15 @@
     });
   }
 
-  function openDeleteAccount() {
+  function openDeleteAccount(st) {
+    // 验证码登录建出来的账号本来没有密码，不能拿密码挡住注销
+    var noPwd = !!st && st.hasPassword === false;
     var html =
       '<div class="tx-sub" style="margin-bottom:10px">注销会删除云端的账号、手机号绑定与全部账本记录，本机数据同时清空，' +
         '且无法恢复。建议先到「备份与恢复」导出一份 JSON。</div>' +
-      '<label class="field"><span>输入密码确认</span><input id="del-pwd" type="password" placeholder="登录密码"></label>' +
+      (noPwd
+        ? '<div class="tx-sub" style="margin-bottom:10px">这个账号用验证码登录，没有设置密码，确认后直接注销。</div>'
+        : '<label class="field"><span>输入密码确认</span><input id="del-pwd" type="password" placeholder="登录密码"></label>') +
       '<button class="btn-primary" id="del-submit" style="width:100%;margin-top:10px;background:#dc2626;border-color:#dc2626">确认注销</button>' +
       '<div class="tx-sub" id="del-hint" style="margin-top:8px"></div>';
 
@@ -301,8 +328,9 @@
       var hint = body.querySelector('#del-hint');
       var btn = body.querySelector('#del-submit');
       btn.onclick = function () {
-        var pwd = body.querySelector('#del-pwd').value;
-        if (!pwd) { hint.textContent = '请输入密码'; return; }
+        var pwdEl = body.querySelector('#del-pwd');
+        var pwd = pwdEl ? pwdEl.value : '';
+        if (!noPwd && !pwd) { hint.textContent = '请输入密码'; return; }
         btn.disabled = true;
         hint.textContent = '正在注销…';
         App.cloud.deleteAccount(pwd).then(function () {

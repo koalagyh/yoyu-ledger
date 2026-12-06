@@ -87,6 +87,27 @@
         return Promise.resolve({ accountId: acc.id, token: acc.id, phone: acc.phone });
       },
 
+      // 验证码直登：和云端一致，手机号没注册过就当场建号（没有密码）
+      loginByCode: function (phone, code) {
+        var codes = read('codes') || {};
+        var rec = codes[phone];
+        if (!rec || rec.purpose !== 'login') return Promise.reject(new Error('请先获取验证码'));
+        if (rec.code !== String(code || '')) return Promise.reject(new Error('验证码不对'));
+        delete codes[phone];
+        write('codes', codes);
+        var list = accounts();
+        var acc = list[phone];
+        var isNew = false;
+        if (!acc) {
+          acc = { id: 'acc_' + App.util.uid(), phone: phone, password: null, createdAt: Date.now() };
+          list[phone] = acc;
+          write('accounts', list);
+          write('data:' + acc.id, { records: {}, seq: 0 });
+          isNew = true;
+        }
+        return Promise.resolve({ accountId: acc.id, token: acc.id, phone: acc.phone, isNew: isNew });
+      },
+
       requestCode: function (phone, purpose) {
         var code = String(Math.floor(100000 + Math.random() * 900000));
         var codes = read('codes') || {};
@@ -121,7 +142,10 @@
         var phone = null;
         Object.keys(list).forEach(function (p) { if (list[p].id === token) phone = p; });
         if (!phone) return Promise.reject(new Error('账号不存在'));
-        if (list[phone].password !== password) return Promise.reject(new Error('密码不对，无法注销'));
+        // 验证码直登建出来的号本来就没有密码，不该拿密码卡住注销
+        if (list[phone].password && list[phone].password !== password) {
+          return Promise.reject(new Error('密码不对，无法注销'));
+        }
         delete list[phone];
         write('accounts', list);
         write('data:' + token, { records: {}, seq: 0 });
@@ -183,6 +207,7 @@
       label: cfg.label || '腾讯云开发',
       register: function (phone, password, code) { return call('register', { phone: phone, password: password, code: code }); },
       login: function (phone, password) { return call('login', { phone: phone, password: password }); },
+      loginByCode: function (phone, code) { return call('loginByCode', { phone: phone, code: code }); },
       requestCode: function (phone, purpose) { return call('requestCode', { phone: phone, purpose: purpose }); },
       bindPhone: function (token, newPhone, code) { return call('bindPhone', { token: token, phone: newPhone, code: code }); },
       deleteAccount: function (token, password) { return call('deleteAccount', { token: token, password: password }); },
@@ -216,7 +241,7 @@
       if (!code) throw new Error('请先获取并填写验证码');
       return currentAdapter().register(String(phone), String(password), String(code));
     }).then(function (r) {
-      saveSession({ accountId: r.accountId, token: r.token, phone: r.phone, lastSeq: 0, lastSyncAt: 0, createdAt: Date.now() });
+      saveSession({ accountId: r.accountId, token: r.token, phone: r.phone, hasPassword: true, lastSeq: 0, lastSyncAt: 0, createdAt: Date.now() });
       return session;
     });
   }
@@ -226,8 +251,21 @@
       checkPhone(phone);
       return currentAdapter().login(String(phone), String(password));
     }).then(function (r) {
-      saveSession({ accountId: r.accountId, token: r.token, phone: r.phone, lastSeq: 0, lastSyncAt: 0, createdAt: Date.now() });
+      saveSession({ accountId: r.accountId, token: r.token, phone: r.phone, hasPassword: true, lastSeq: 0, lastSyncAt: 0, createdAt: Date.now() });
       return session;
+    });
+  }
+
+  // 验证码直登：不设密码，换设备只要手机还能收码就能进
+  function loginByCode(phone, code) {
+    return Promise.resolve().then(function () {
+      checkPhone(phone);
+      if (!code) throw new Error('请输入验证码');
+      return currentAdapter().loginByCode(String(phone), String(code));
+    }).then(function (r) {
+      var s = { accountId: r.accountId, token: r.token, phone: r.phone, hasPassword: false, lastSeq: 0, lastSyncAt: 0, createdAt: Date.now() };
+      saveSession(s);
+      return Object.assign({}, s, { isNew: !!r.isNew });
     });
   }
 
@@ -260,7 +298,8 @@
     return Promise.resolve().then(function () {
       var s = loadSession();
       if (!s) throw new Error('请先登录');
-      if (!password) throw new Error('请输入密码确认注销');
+      // 验证码账号没有密码，注销时不该被「请输入密码」挡住
+      if (!password && s.hasPassword !== false) throw new Error('请输入密码确认注销');
       return currentAdapter().deleteAccount(s.token, String(password));
     }).then(function () {
       return App.db.clearAll();
@@ -300,6 +339,7 @@
       phone: s ? s.phone : '',
       maskedPhone: s ? maskPhone(s.phone) : '',
       accountId: s ? s.accountId : '',
+      hasPassword: s ? s.hasPassword !== false : true,
       lastSeq: s ? (s.lastSeq || 0) : 0,
       lastSyncAt: s ? (s.lastSyncAt || 0) : 0,
       adapter: a.name,
@@ -431,7 +471,7 @@
   // 退出登录时不清本地数据：账本仍然属于这台设备，只是不再往云端推
   App.cloud = {
     loadSession, status, maskPhone,
-    register, login, logout, requestCode, bindPhone, deleteAccount,
+    register, login, loginByCode, logout, requestCode, bindPhone, deleteAccount,
     syncNow, snapshotChanges,
     useAdapter, adapter: currentAdapter,
     _reset: function () { saveSession(null); if (adapter && adapter._reset) adapter._reset(); adapter = null; }

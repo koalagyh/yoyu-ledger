@@ -61,7 +61,7 @@ function createRouter(options) {
 
   function requirePurpose(v) {
     const p = String(v || 'bind');
-    if (p !== 'register' && p !== 'bind') throw httpError('验证码用途不正确');
+    if (p !== 'register' && p !== 'bind' && p !== 'login') throw httpError('验证码用途不正确');
     return p;
   }
 
@@ -221,6 +221,48 @@ function createRouter(options) {
     return { accountId: account.id, token: token, phone: publicPhone(binding) };
   }
 
+  /**
+   * 验证码直登：输手机号 + 验证码就能进，不用记密码。
+   * 手机号没注册过就当场建号——这正是「换手机登录」的常见路径，
+   * 让用户先设密码再登录只会多一道门槛。
+   * 这样建出来的账号 passwordHash 为空，密码登录走不通，只能继续用验证码。
+   */
+  async function loginByCode(payload) {
+    const phone = requirePhone(payload.phone);
+    await verifyCode(phone, 'login', payload.code);
+
+    let binding = await findActiveBinding(phone);
+    let isNew = false;
+
+    if (binding) {
+      const account = await store.getAccount(binding.accountId);
+      if (!account || account.status !== 'active') throw httpError('账号不可用', 403);
+    } else {
+      const t = now();
+      const accountId = 'acc_' + sec.randomToken().slice(0, 20);
+      await store.createAccount({
+        id: accountId,
+        passwordHash: null,
+        status: 'active',
+        createdAt: t,
+        updatedAt: t
+      });
+      binding = await store.createBinding({
+        id: 'bind_' + sec.randomToken().slice(0, 16),
+        accountId: accountId,
+        phoneHash: sec.phoneHash(phone, phoneKey),
+        phoneEnc: sec.encryptPhone(phone, phoneKey),
+        isPrimary: true,
+        verifiedAt: t,
+        revokedAt: null
+      });
+      isNew = true;
+    }
+
+    const token = await createSession(binding.accountId);
+    return { accountId: binding.accountId, token: token, phone: phone, isNew: isNew };
+  }
+
   async function bindPhone(payload) {
     const ctx = await requireSession(payload.token);
     const phone = requirePhone(payload.phone);
@@ -319,6 +361,7 @@ function createRouter(options) {
     requestCode: requestCode,
     register: register,
     login: login,
+    loginByCode: loginByCode,
     bindPhone: bindPhone,
     deleteAccount: deleteAccount,
     push: push,

@@ -38,7 +38,9 @@ function createTencentSms(env) {
     send: async function (phone, code, purpose) {
       const templateId = purpose === 'bind'
         ? (env.SMS_TEMPLATE_BIND || env.SMS_TEMPLATE_ID)
-        : (env.SMS_TEMPLATE_REGISTER || env.SMS_TEMPLATE_ID);
+        : purpose === 'login'
+          ? (env.SMS_TEMPLATE_LOGIN || env.SMS_TEMPLATE_ID)
+          : (env.SMS_TEMPLATE_REGISTER || env.SMS_TEMPLATE_ID);
       if (!templateId) throw new Error('未配置短信模板 ID');
       const res = await ensureClient().SendSms({
         PhoneNumberSet: ['+86' + phone],

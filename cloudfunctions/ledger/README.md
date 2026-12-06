@@ -9,9 +9,10 @@
 | action | 入参 | 出参 | 说明 |
 |---|---|---|---|
 | `health` | — | `{ ok, service, time }` | 部署后先打这个确认通了 |
-| `requestCode` | `phone, purpose(register\|bind)` | `{ ok, sent, ttl }` | 60 秒一条、每天 10 条、5 分钟过期、一次性 |
+| `requestCode` | `phone, purpose(register\|login\|bind)` | `{ ok, sent, ttl }` | 60 秒一条、每天 10 条、5 分钟过期、一次性 |
 | `register` | `phone, password, code` | `{ accountId, token, phone }` | 注册必须验证手机号 |
 | `login` | `phone, password` | `{ accountId, token, phone }` | 密码登录，不烧短信 |
+| `loginByCode` | `phone, code` | `{ accountId, token, phone, isNew }` | 验证码直登；没注册过自动建号（无密码），`isNew` 为真 |
 | `bindPhone` | `token, phone, code` | `{ ok, accountId, phone }` | 换绑只改绑定，`accountId` 不变 |
 | `deleteAccount` | `token, password` | `{ ok }` | 注销，真删数据 |
 | `push` | `token, changes[]` | `{ seq, assigned[] }` | 单次最多 1000 条，同记录只留最新 |
@@ -39,8 +40,10 @@ tcb fn deploy ledger --dir . --force
    - `ALLOW_DEV_CODE`：开发环境设 `true` 才会在响应里回显验证码，**生产必须不设**。
    - `REGISTER_REQUIRE_CODE`：默认 `true`。只在内部联调时设 `false`。
    - 短信二选一：
-     - 腾讯云：`SMS_SECRET_ID`、`SMS_SECRET_KEY`、`SMS_SDK_APP_ID`、`SMS_SIGN_NAME`、`SMS_TEMPLATE_ID`（或分别给 `SMS_TEMPLATE_REGISTER` / `SMS_TEMPLATE_BIND`）
+     - 腾讯云：`SMS_SECRET_ID`、`SMS_SECRET_KEY`、`SMS_SDK_APP_ID`、`SMS_SIGN_NAME`、`SMS_TEMPLATE_ID`（或分别给 `SMS_TEMPLATE_REGISTER` / `SMS_TEMPLATE_LOGIN` / `SMS_TEMPLATE_BIND`）
      - 自建转发：`SMS_WEBHOOK_URL`（可选 `SMS_WEBHOOK_TOKEN`），会 POST `{ phone, code, purpose }`
+
+   签名与模板的申请顺序、文案和审核避坑见 `docs/sms-setup.md`。**签名需要应用已上架或网站已备案**，在那之前用 `ALLOW_DEV_CODE=true` 或 `SMS_WEBHOOK_URL` 过渡，代码不用改。
 4. **建集合与索引**（数据库 → 集合）：
 
 | 集合 | 用途 | 索引 |
