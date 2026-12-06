@@ -35,6 +35,8 @@ function read(p) { return fs.readFileSync(path.join(ROOT, p), 'utf8'); }
     const page = await ctx.newPage({ viewport: { width: 480, height: 860 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
+    // 注销流程在账号面板里，账号功能默认关闭，这条测试显式打开
+    await page.addInitScript(() => { window.LEDGER_CLOUD_ENABLED = true; });
     await page.goto(fileUrl('index.html'));
     await page.waitForFunction(() => window.__APP_READY__ === true);
 

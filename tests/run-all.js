@@ -52,7 +52,8 @@ const tests = [
   'p47-legal.test.js',
   'p48-code-login.test.js',
   'p49-deploy-config.test.js',
-  'p50-http-e2e.test.js'
+  'p50-http-e2e.test.js',
+  'p51-account-off.test.js'
 ];
 
 let failed = 0;

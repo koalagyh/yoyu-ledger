@@ -34,6 +34,17 @@
     return phone.slice(0, 3) + '****' + phone.slice(-4);
   }
 
+  /* ---------------- 功能开关 ---------------- */
+  // 账号与多设备同步暂时不对外开放：代码与测试都保留，只是「我的」里不再给入口，
+  // 避免用户注册后发现云端没开通。要重新启用，在 index.html 里加一行：
+  //   <script>window.LEDGER_CLOUD_ENABLED = true;</script>
+  var FEATURE_DEFAULT = false;
+
+  function featureEnabled() {
+    if (typeof window.LEDGER_CLOUD_ENABLED === 'boolean') return window.LEDGER_CLOUD_ENABLED;
+    return FEATURE_DEFAULT;
+  }
+
   /* ---------------- 本机演练适配器 ---------------- */
   // 没有配置真实云环境时使用：接口和云端一致，数据只存在本机，
   // 用来把「注册/登录/换绑/同步」整条链路跑通，不会假装已经上传。
@@ -470,6 +481,7 @@
 
   // 退出登录时不清本地数据：账本仍然属于这台设备，只是不再往云端推
   App.cloud = {
+    enabled: featureEnabled,
     loadSession, status, maskPhone,
     register, login, loginByCode, logout, requestCode, bindPhone, deleteAccount,
     syncNow, snapshotChanges,

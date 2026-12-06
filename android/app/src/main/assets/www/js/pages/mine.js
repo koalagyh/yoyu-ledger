@@ -123,8 +123,10 @@
   }
 
   // 「我的」顶部的账号卡：未登录只给一个入口，登录后显示手机号与同步状态
+  // 功能未开放时整块不渲染，界面上不留一个点进去发现没开通的入口
   function accountCard() {
-    var st = App.cloud ? App.cloud.status() : { loggedIn: false };
+    if (!App.cloud || !App.cloud.enabled || !App.cloud.enabled()) return '';
+    var st = App.cloud.status() || { loggedIn: false };
     if (!st.loggedIn) {
       return '<div class="card"><h3>账号与同步</h3>' +
         '<div class="tx-sub">登录后换手机，用同一手机号就能把历史记录拉回来。</div>' +
@@ -142,6 +144,7 @@
   // 账号弹层：登录 / 注册、立即同步、换绑手机号、退出
   App.pages.account = {
     openPanel: function () {
+      if (!App.cloud.enabled || !App.cloud.enabled()) return null;
       var st = App.cloud.status();
       if (st.loggedIn) return openLoggedIn(st);
       return openAuth('login');
