@@ -65,10 +65,15 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .rec-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
 .rec-tab { flex: 1; padding: 8px 0; border: 1px solid var(--border); background: var(--bg); color: var(--muted-text); border-radius: 8px; font-size: 13px; cursor: pointer; }
 .rec-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-.sec-label { font-size: 12px; color: var(--muted-text); margin: 12px 0 8px; }
+.sec-label { font-size: 12px; color: var(--muted-text); margin: 12px 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.icon-btn { min-width: 24px; height: 24px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--muted-text); font-size: 13px; line-height: 1; cursor: pointer; }
+.icon-btn.active { border-color: var(--expense); color: var(--expense); }
 .cat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.cat-item, .sub-item { padding: 9px 4px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; font-size: 12px; cursor: pointer; }
+.cat-item, .sub-item { position: relative; padding: 9px 4px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; font-size: 12px; cursor: pointer; }
 .cat-item.active, .sub-item.active { background: #e0e7ff; border-color: var(--accent); color: var(--accent); }
+.cat-item.cat-add, .sub-item.sub-add { border-style: dashed; color: var(--muted-text); font-size: 15px; }
+.cat-x { position: absolute; top: -7px; right: -7px; width: 18px; height: 18px; border-radius: 50%; background: var(--expense); color: #fff; font-size: 12px; line-height: 18px; text-align: center; cursor: pointer; }
+.modal-input { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 9px; font-size: 14px; margin-bottom: 16px; background: var(--card); color: var(--text); }
 .sub-grid { display: flex; flex-wrap: wrap; gap: 8px; }
 .seg { display: flex; gap: 8px; margin-bottom: 12px; }
 .seg button { flex: 1; padding: 8px 4px; font-size: 12px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; cursor: pointer; }

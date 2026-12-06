@@ -5,6 +5,7 @@
   var draft = null;
   var editingId = null;
   var currentSheet = null;
+  var catDelMode = false;
 
   function emptyDraft() {
     return {
@@ -38,6 +39,7 @@
 
   function openSheet(editId) {
     editingId = editId || null;
+    catDelMode = false;
     if (editId) {
       var t = App.store.getState().transactions.find(function (x) { return x.id === editId; });
       draft = Object.assign(emptyDraft(), {}, t);
@@ -78,14 +80,19 @@
 
     if (d.type === 'expense' || d.type === 'income') {
       var kind = d.type;
-      h += '<div class="sec-label">选择分类 <button class="link-btn" id="manage-cat">管理</button></div>';
+      h += '<div class="sec-label"><span>选择分类</span>' +
+        '<button class="icon-btn' + (catDelMode ? ' active' : '') + '" id="cat-del-mode" title="删除分类">' + (catDelMode ? '完成' : '−') + '</button></div>';
       h += '<div class="cat-grid">' + majors(kind).map(function (c) {
-        return '<button class="cat-item' + (d.categoryId === c.id ? ' active' : '') + '" data-cat="' + c.id + '">' + App.util.escapeHtml(c.name) + '</button>';
-      }).join('') + '</div>';
+        return '<button class="cat-item' + (d.categoryId === c.id ? ' active' : '') + '" data-cat="' + c.id + '">' +
+          App.util.escapeHtml(c.name) +
+          (catDelMode ? '<span class="cat-x" data-delcat="' + c.id + '">×</span>' : '') + '</button>';
+      }).join('') + (catDelMode ? '' : '<button class="cat-item cat-add" data-addcat="1" title="新增大分类">+</button>') + '</div>';
       if (d.categoryId) {
         h += '<div class="sec-label">小分类</div><div class="sub-grid">' + subs(d.categoryId).map(function (s) {
-          return '<button class="sub-item' + (d.subCategoryId === s.id ? ' active' : '') + '" data-sub="' + s.id + '">' + App.util.escapeHtml(s.name) + '</button>';
-        }).join('') + '</div>';
+          return '<button class="sub-item' + (d.subCategoryId === s.id ? ' active' : '') + '" data-sub="' + s.id + '">' +
+            App.util.escapeHtml(s.name) +
+            (catDelMode ? '<span class="cat-x" data-delsub="' + s.id + '">×</span>' : '') + '</button>';
+        }).join('') + (catDelMode ? '' : '<button class="sub-item sub-add" data-addsubcat="1" title="新增小分类">+</button>') + '</div>';
       }
     }
 
@@ -137,9 +144,36 @@
     container.querySelectorAll('[data-dir]').forEach(function (b) {
       b.onclick = function () { d.loanDirection = b.getAttribute('data-dir'); renderFields(container); };
     });
-    var mc = container.querySelector('#manage-cat');
-    if (mc) mc.onclick = openCategoryManager;
-
+    var delModeBtn = container.querySelector('#cat-del-mode');
+    if (delModeBtn) delModeBtn.onclick = function () {
+      catDelMode = !catDelMode;
+      renderFields(container);
+    };
+    var addCat = container.querySelector('[data-addcat]');
+    if (addCat) addCat.onclick = function () {
+      App.ui.promptBox('新增大分类', '例如：宠物、保险', function (name) {
+        App.store.save('categories', {
+          id: App.util.uid(), ledgerId: App.store.getVisibleLedgerIds()[0], kind: draft.type,
+          parentId: null, name: name, icon: '', sort: nextSort(draft.type, null), builtin: false
+        }).then(function () { renderFields(container); });
+      });
+    };
+    var addSub = container.querySelector('[data-addsubcat]');
+    if (addSub) addSub.onclick = function () {
+      if (!draft.categoryId) return App.ui.toast('先选一个大分类', 'error');
+      App.ui.promptBox('新增小分类', '例如：夜宵、咖啡', function (name) {
+        App.store.save('categories', {
+          id: App.util.uid(), ledgerId: App.store.getVisibleLedgerIds()[0], kind: draft.type,
+          parentId: draft.categoryId, name: name, icon: '', sort: nextSort(draft.type, draft.categoryId), builtin: false
+        }).then(function () { renderFields(container); });
+      });
+    };
+    container.querySelectorAll('[data-delcat]').forEach(function (x) {
+      x.onclick = function (e) { e.stopPropagation(); deleteCategory(x.getAttribute('data-delcat'), container); };
+    });
+    container.querySelectorAll('[data-delsub]').forEach(function (x) {
+      x.onclick = function (e) { e.stopPropagation(); deleteCategory(x.getAttribute('data-delsub'), container); };
+    });
     function sync() {
       d.amount = App.util.toCents(container.querySelector('#f-amount').value);
       d.date = container.querySelector('#f-date').value;
@@ -213,60 +247,32 @@
       .catch(function (e) { App.ui.toast('保存失败：' + e.message, 'error'); });
   }
 
-  function openCategoryManager() {
-    var kind = draft.type === 'income' ? 'income' : 'expense';
-    var body = currentSheet.querySelector('#rec-fields');
-    var prev = body.innerHTML;
-    var majorsHtml = majors(kind).map(function (m) {
-      var subList = subs(m.id).map(function (s) {
-        return '<span class="chip">' + App.util.escapeHtml(s.name) + '<button data-delsub="' + s.id + '">×</button></span>';
-      }).join('');
-      return '<div class="cat-manage-row"><strong>' + App.util.escapeHtml(m.name) + '</strong>' +
-        '<button class="link-btn" data-delmajor="' + m.id + '">删除</button>' +
-        '<div class="chips">' + subList + '<button class="link-btn" data-addsub="' + m.id + '">+ 小分类</button></div></div>';
-    }).join('');
-    body.innerHTML = '<div class="sec-label">管理' + (kind === 'expense' ? '支出' : '收入') + '分类</div>' + majorsHtml +
-      '<label class="field"><span>新大分类</span><input id="new-major" placeholder="输入名称"></label>' +
-      '<button class="btn-primary" id="add-major" style="width:100%">添加大分类</button>' +
-      '<button class="btn-ghost" id="back-rec" style="width:100%;margin-top:8px">返回</button>';
+  // 新增分类时排到同类末尾
+  function nextSort(kind, parentId) {
+    var list = App.store.getState().categories.filter(function (c) {
+      return c.kind === kind && (c.parentId || null) === (parentId || null);
+    });
+    var max = 0;
+    list.forEach(function (c) { if (Number(c.sort) > max) max = Number(c.sort); });
+    return max + 1;
+  }
 
-    body.querySelector('#back-rec').onclick = function () { renderFields(body.parentNode); };
-    body.querySelector('#add-major').onclick = async function () {
-      var name = body.querySelector('#new-major').value.trim();
-      if (!name) return;
-      await App.store.save('categories', { id: App.util.uid(), ledgerId: App.store.getVisibleLedgerIds()[0],
-        kind: kind, parentId: null, name: name, icon: '', sort: 999, builtin: false });
-      openCategoryManager();
-    };
-    body.querySelectorAll('[data-addsub]').forEach(function (b) {
-      b.onclick = async function () {
-        var name = prompt('小分类名称');
-        if (!name) return;
-        await App.store.save('categories', { id: App.util.uid(), ledgerId: App.store.getVisibleLedgerIds()[0],
-          kind: kind, parentId: b.getAttribute('data-addsub'), name: name.trim(), icon: '', sort: 999, builtin: false });
-        openCategoryManager();
-      };
+  // 删除分类：已有流水的不许删，删大分类会连带删掉它的小分类
+  function deleteCategory(id, container) {
+    var state = App.store.getState();
+    var childIds = state.categories.filter(function (c) { return c.parentId === id; }).map(function (c) { return c.id; });
+    var used = state.transactions.some(function (t) {
+      return t.categoryId === id || t.subCategoryId === id ||
+        childIds.indexOf(t.categoryId) >= 0 || childIds.indexOf(t.subCategoryId) >= 0;
     });
-    body.querySelectorAll('[data-delmajor]').forEach(function (b) {
-      b.onclick = function () {
-        var id = b.getAttribute('data-delmajor');
-        var used = App.store.getState().transactions.some(function (t) { return t.categoryId === id || t.subCategoryId === id; });
-        if (used) return App.ui.toast('该分类已有流水，不能删除', 'error');
-        App.ui.confirmBox('删除这个大分类及其小分类？', async function () {
-          var subsToDel = subs(id).map(function (s) { return s.id; });
-          for (var sid of subsToDel) await App.store.remove('categories', sid);
-          await App.store.remove('categories', id);
-          openCategoryManager();
-        });
-      };
-    });
-    body.querySelectorAll('[data-delsub]').forEach(function (b) {
-      b.onclick = function () {
-        var id = b.getAttribute('data-delsub');
-        var used = App.store.getState().transactions.some(function (t) { return t.subCategoryId === id; });
-        if (used) return App.ui.toast('该分类已有流水，不能删除', 'error');
-        App.store.remove('categories', id).then(openCategoryManager);
-      };
+    if (used) return App.ui.toast('该分类已有流水，先改掉那些流水的分类再删', 'error');
+
+    var chain = Promise.resolve();
+    childIds.forEach(function (cid) { chain = chain.then(function () { return App.store.remove('categories', cid); }); });
+    chain.then(function () { return App.store.remove('categories', id); }).then(function () {
+      if (draft.categoryId === id) { draft.categoryId = null; draft.subCategoryId = null; }
+      if (childIds.indexOf(draft.subCategoryId) >= 0) draft.subCategoryId = null;
+      if (container) renderFields(container);
     });
   }
 

@@ -24,6 +24,27 @@
     return el;
   }
 
+  function promptBox(title, placeholder, cb) {
+    var mask = document.createElement('div');
+    mask.className = 'modal-mask';
+    mask.innerHTML = '<div class="modal"><div class="modal-msg">' + App.util.escapeHtml(title) + '</div>' +
+      '<input class="modal-input" placeholder="' + App.util.escapeHtml(placeholder || '') + '">' +
+      '<div class="modal-actions"><button class="btn-ghost" data-no>取消</button><button class="btn-primary" data-yes>确定</button></div></div>';
+    document.body.appendChild(mask);
+    var input = mask.querySelector('.modal-input');
+    input.focus();
+    function ok() {
+      var v = input.value.trim();
+      if (!v) { input.focus(); return; }
+      mask.remove();
+      cb(v);
+    }
+    mask.querySelector('[data-no]').onclick = function () { mask.remove(); };
+    mask.querySelector('[data-yes]').onclick = ok;
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') ok(); });
+    return mask;
+  }
+
   function confirmBox(msg, onYes) {
     var mask = document.createElement('div');
     mask.className = 'modal-mask';
@@ -57,5 +78,5 @@
       }).join('') + '</select></label>';
   }
 
-  App.ui = { toast, banner, confirmBox, sheet, selectField };
+  App.ui = { toast, banner, confirmBox, promptBox, sheet, selectField };
 })(window.App = window.App || {});
