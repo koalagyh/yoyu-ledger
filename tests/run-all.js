@@ -1,0 +1,32 @@
+const { execFileSync } = require('child_process');
+const path = require('path');
+
+const tests = [
+  'p0-spike.test.js',
+  'p1-skeleton.test.js',
+  'p2-home.test.js',
+  'p3-record.test.js',
+  'p4-accounts.test.js',
+  'p5-recurring.test.js',
+  'p6-stats.test.js',
+  'p7-backup.test.js',
+  'p8-billimport.test.js',
+  'p9-media.test.js',
+  'p10-acceptance.test.js',
+  'p11-storage.test.js'
+];
+
+let failed = 0;
+for (const t of tests) {
+  process.stdout.write('\n========== ' + t + ' ==========\n');
+  try {
+    const out = execFileSync(process.execPath, [path.join(__dirname, t)], { encoding: 'utf8', cwd: path.join(__dirname, '..') });
+    process.stdout.write(out);
+  } catch (e) {
+    failed++;
+    process.stdout.write((e.stdout || '') + (e.stderr || ''));
+  }
+}
+console.log('\n========================================');
+console.log(failed === 0 ? '全部测试通过 (' + tests.length + '/' + tests.length + ')' : failed + ' 个测试套件失败');
+process.exit(failed ? 1 : 0);

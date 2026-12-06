@@ -1,0 +1,118 @@
+(function (App) {
+  'use strict';
+
+  function visibleTransactions() {
+    return App.store.visible(null, 'transactions');
+  }
+
+  function monthSummary(dateStr) {
+    var prefix = String(dateStr || App.util.dateStr()).slice(0, 7);
+    var txs = visibleTransactions().filter(function (t) { return t.date.slice(0, 7) === prefix; });
+    var income = 0, expense = 0;
+    txs.forEach(function (t) {
+      if (t.type === 'income') income += Number(t.amount || 0);
+      else if (t.type === 'expense') expense += Number(t.amount || 0);
+    });
+    return { income: income, expense: expense, net: income - expense, count: txs.length };
+  }
+
+  function daySummary(dateStr) {
+    var txs = visibleTransactions().filter(function (t) { return t.date === dateStr; });
+    var income = 0, expense = 0;
+    txs.forEach(function (t) {
+      if (t.type === 'income') income += Number(t.amount || 0);
+      else if (t.type === 'expense') expense += Number(t.amount || 0);
+    });
+    return { income: income, expense: expense, net: income - expense, transactions: txs };
+  }
+
+  function dailyMap(dateStr) {
+    var prefix = String(dateStr || App.util.dateStr()).slice(0, 7);
+    var map = {};
+    visibleTransactions().forEach(function (t) {
+      if (t.date.slice(0, 7) !== prefix) return;
+      if (!map[t.date]) map[t.date] = { income: 0, expense: 0 };
+      if (t.type === 'income') map[t.date].income += Number(t.amount || 0);
+      else if (t.type === 'expense') map[t.date].expense += Number(t.amount || 0);
+    });
+    return map;
+  }
+
+  // 对账户应用一笔流水的余额变动。sign=+1 写入，-1 撤销。
+  function applyDelta(tx, sign) {
+    sign = sign === -1 ? -1 : 1;
+    var amt = Number(tx.amount || 0) * sign;
+    var state = App.store.getState();
+    var updates = {};
+    function adj(accountId, delta) {
+      var a = state.accounts.find(function (x) { return x.id === accountId; });
+      if (!a) return;
+      if (!updates[accountId]) updates[accountId] = Object.assign({}, a);
+      updates[accountId].balance += delta;
+    }
+    if (tx.type === 'expense') adj(tx.accountId, -amt);
+    else if (tx.type === 'income') adj(tx.accountId, amt);
+    else if (tx.type === 'transfer') {
+      adj(tx.accountId, -amt);
+      var toRate = tx.toRate || 1;
+      var fromRate = tx.fromRate || 1;
+      adj(tx.toAccountId, Math.round(amt * fromRate / toRate));
+    } else if (tx.type === 'loan') {
+      if (tx.loanDirection === 'lend') adj(tx.accountId, -amt);
+      else if (tx.loanDirection === 'borrow') adj(tx.accountId, amt);
+    }
+    var names = Object.keys(updates);
+    if (!names.length) return Promise.resolve();
+    return App.db.bulkPut({ accounts: names.map(function (k) { return updates[k]; }) }).then(function () {
+      names.forEach(function (k) { Object.assign(state.accounts.find(function (a) { return a.id === k; }), updates[k]); });
+    });
+  }
+
+  function totals() {
+    var state = App.store.getState();
+    var txs = visibleTransactions();
+    var asset = 0, liability = 0;
+    App.store.getVisibleLedgerIds().forEach(function (lid) {
+      state.accounts.filter(function (a) { return a.ledgerId === lid && !a.archived; }).forEach(function (a) {
+        var v = a.balance * App.store.rateOf(a.currency);
+        if (a.type === 'liability') liability += v; else asset += v;
+      });
+    });
+    txs.forEach(function (t) {
+      if (t.type !== 'loan' || t.loanStatus !== 'open') return;
+      var v = Number(t.amount || 0);
+      if (t.loanDirection === 'lend') asset += v;
+      else if (t.loanDirection === 'borrow') liability += v;
+    });
+    return { asset: Math.round(asset), liability: Math.round(liability), net: Math.round(asset - liability) };
+  }
+
+  function updateRatesOnline() {
+    return fetch('https://open.er-api.com/v6/latest/CNY').then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (data) {
+      if (!data || data.result !== 'success' || !data.rates) throw new Error('返回数据异常');
+      var currencies = App.store.getState().exchangeRates.map(function (r) { return r.currency; });
+      var updates = [];
+      currencies.forEach(function (cur) {
+        if (cur === 'CNY') return;
+        var rate = data.rates[cur];
+        if (!rate) return;
+        var existing = App.store.getState().exchangeRates.find(function (r) { return r.currency === cur; });
+        updates.push(Object.assign({}, existing, { rateToCNY: 1 / rate, updatedAt: Date.now() }));
+      });
+      if (!updates.length) return 0;
+      return App.db.bulkPut({ exchangeRates: updates }).then(function () {
+        updates.forEach(function (u) {
+          var i = App.store.getState().exchangeRates.findIndex(function (r) { return r.currency === u.currency; });
+          if (i >= 0) App.store.getState().exchangeRates[i] = u;
+        });
+        return updates.length;
+      });
+    });
+  }
+
+  App.balance = App.balance || {};
+  Object.assign(App.balance, { visibleTransactions, monthSummary, daySummary, dailyMap, applyDelta, totals, updateRatesOnline });
+})(window.App = window.App || {});
