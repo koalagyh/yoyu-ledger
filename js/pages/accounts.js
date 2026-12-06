@@ -93,8 +93,10 @@
     App.ui.sheet(isEdit ? '编辑账户' : '新增账户',
       '<label class="field"><span>账户名称</span><input id="a-name" value="' + (account ? App.util.escapeHtml(account.name) : '') + '"></label>' +
       '<div class="field"><span>类型 <button class="link-btn" id="a-types" type="button">管理类型</button></span><select id="a-type">' + opts + '</select></div>' +
-      '<label class="field"><span>币种</span><select id="a-cur">' +
-        ['CNY', 'USD', 'EUR', 'HKD', 'JPY'].map(function (c) { return '<option' + (account && account.currency === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') +
+      '<label class="field"><span>币种（在汇率管理里可添加更多）</span><select id="a-cur">' +
+        App.store.getState().exchangeRates.map(function (r) {
+          return '<option' + (account && account.currency === r.currency ? ' selected' : '') + '>' + App.util.escapeHtml(r.currency) + '</option>';
+        }).join('') +
       '</select></label>' +
       '<label class="field"><span id="a-bal-label">' + (curType === 'liability' ? '当前欠款（元，填正数）' : '当前余额（元）') + '</span>' +
         '<input id="a-bal" type="number" step="0.01" value="' + balValue + '"></label>' +
@@ -226,12 +228,20 @@
   }
 
   function openRates() {
-    var rates = App.store.getState().exchangeRates;
-    var html = '<div class="muted" style="font-size:12px;margin-bottom:10px">汇率表示 1 单位外币 = 多少 CNY</div>';
-    rates.forEach(function (r) {
-      html += '<label class="field"><span>' + r.currency + '</span><input type="number" step="0.0001" data-rate="' + r.currency + '" value="' + r.rateToCNY + '"></label>';
+    // 重开时先关掉旧的汇率弹窗，避免叠两层
+    Array.prototype.slice.call(document.querySelectorAll('.sheet-mask')).forEach(function (m) {
+      var head = m.querySelector('.sheet-head span');
+      if (head && head.textContent === '汇率管理') m.remove();
     });
-    html += '<button class="btn-primary" id="save-rates" style="width:100%">保存汇率</button>' +
+    var rates = App.store.getState().exchangeRates;
+    var html = '<div class="muted" style="font-size:12px;margin-bottom:10px">汇率表示 1 单位外币 = 多少 CNY。可添加任意币种，不用固定那几种。</div>';
+    rates.forEach(function (r) {
+      html += '<div class="rate-row"><label class="field" style="flex:1;margin-bottom:6px"><span>' + App.util.escapeHtml(r.currency) +
+        (r.currency === 'CNY' ? '（本位币）' : '') + '</span><input type="number" step="0.0001" data-rate="' + App.util.escapeHtml(r.currency) + '" value="' + r.rateToCNY + '"></label>' +
+        (r.currency === 'CNY' ? '' : '<button class="link-btn" data-delrate="' + App.util.escapeHtml(r.currency) + '">删除</button>') + '</div>';
+    });
+    html += '<button class="btn-ghost" id="add-cur" style="width:100%;margin-top:8px">+ 新增币种</button>' +
+      '<button class="btn-primary" id="save-rates" style="width:100%;margin-top:12px">保存汇率</button>' +
       '<button class="btn-ghost" id="update-rates" style="width:100%;margin-top:8px">一键联网更新汇率</button>';
     App.ui.sheet('汇率管理', html, function (body) {
       body.querySelector('#save-rates').onclick = async function () {
@@ -253,6 +263,40 @@
           App.router.go('accounts');
         }).catch(function (e) { App.ui.toast('更新失败：' + e.message, 'error'); });
       };
+      body.querySelector('#add-cur').onclick = function () {
+        App.ui.sheet('新增币种',
+          '<label class="field"><span>币种代码（3 位大写字母，如 AUD、GBP）</span><input id="cur-code" maxlength="3" placeholder="AUD"></label>' +
+          '<label class="field"><span>1 单位该币种 = 多少 CNY</span><input id="cur-rate" type="number" step="0.0001" placeholder="例如 4.7"></label>' +
+          '<button class="btn-primary" id="cur-save" style="width:100%">添加</button>',
+          function (form, mask) {
+            form.querySelector('#cur-save').onclick = async function () {
+              var code = form.querySelector('#cur-code').value.trim().toUpperCase();
+              var rate = Number(form.querySelector('#cur-rate').value);
+              if (!/^[A-Z]{3}$/.test(code)) return App.ui.toast('币种代码应为 3 位字母', 'error');
+              if (App.store.getState().exchangeRates.some(function (r) { return r.currency === code; })) {
+                return App.ui.toast('这个币种已经存在', 'error');
+              }
+              if (!(rate > 0)) return App.ui.toast('请输入有效汇率', 'error');
+              await App.store.save('exchangeRates', { id: 'rate-' + code, currency: code, rateToCNY: rate, builtin: false, updatedAt: Date.now() });
+              mask.remove();
+              openRates();
+              App.ui.toast('已添加 ' + code);
+            };
+          });
+      };
+      body.querySelectorAll('[data-delrate]').forEach(function (b) {
+        b.onclick = function () {
+          var code = b.getAttribute('data-delrate');
+          var used = App.store.getState().accounts.some(function (a) { return a.currency === code; });
+          if (used) return App.ui.toast('已有账户用这个币种，先改掉那些账户', 'error');
+          App.ui.confirmBox('删除币种 ' + code + '？', async function () {
+            var r = App.store.getState().exchangeRates.find(function (x) { return x.currency === code; });
+            if (r) await App.store.remove('exchangeRates', r.id);
+            Array.prototype.slice.call(document.querySelectorAll('.sheet-mask')).forEach(function (m) { m.remove(); });
+            openRates();
+          });
+        };
+      });
     });
   }
 

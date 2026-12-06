@@ -70,7 +70,7 @@
 
   function createDefaultRates() {
     return DEFAULT_RATES.map(function (r) {
-      return { id: 'rate-' + r.currency, currency: r.currency, rateToCNY: r.rateToCNY, updatedAt: Date.now() };
+      return { id: 'rate-' + r.currency, currency: r.currency, rateToCNY: r.rateToCNY, builtin: true, updatedAt: Date.now() };
     });
   }
 

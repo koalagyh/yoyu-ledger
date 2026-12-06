@@ -112,6 +112,9 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .acc-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
 .acc-row:last-child { border-bottom: 0; }
 .acc-balance { font-weight: 600; font-size: 14px; }
+.rate-row { display: flex; align-items: center; gap: 8px; }
+.rate-row .field { flex: 1; }
+.rate-row .link-btn { flex: 0 0 auto; padding-bottom: 12px; }
 .rule-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
 .rule-row:last-child { border-bottom: 0; }
 .rule-row > div { flex: 1; }
