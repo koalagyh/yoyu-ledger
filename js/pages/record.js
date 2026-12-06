@@ -33,11 +33,38 @@
       .sort(function (a, b) { return a.sort - b.sort; });
   }
 
-  function accountOptions(selected) {
-    return accounts().map(function (a) { return { id: a.id, name: a.name + ' · ' + App.util.fmtMoney(a.balance, { currency: a.currency }) }; });
+  // 最近用过的账户排前面，其余按 sort
+  function orderedAccounts() {
+    var list = accounts();
+    var settings = App.store.getState().settings || {};
+    var recent = settings.recentAccountIds || [];
+    return list.slice().sort(function (a, b) {
+      var ia = recent.indexOf(a.id), ib = recent.indexOf(b.id);
+      if (ia >= 0 || ib >= 0) {
+        if (ia < 0) return 1;
+        if (ib < 0) return -1;
+        return ia - ib;
+      }
+      return (a.sort || 0) - (b.sort || 0);
+    });
+  }
+
+  // 账户平铺选择（手机端下拉列表太小，改成卡片网格）
+  function accountTiles(label, selectedId, field) {
+    var list = orderedAccounts();
+    var hint = (App.store.getState().settings || {}).recentAccountIds ? ' <span class="muted">最近使用在前</span>' : '';
+    return '<div class="sec-label"><span>' + label + hint + '</span></div><div class="acc-pick" data-field="' + field + '">' +
+      list.map(function (a) {
+        var neg = Number(a.balance) < 0;
+        return '<button class="acc-tile' + (a.id === selectedId ? ' active' : '') + '" data-pick="' + a.id + '">' +
+          '<span class="acc-tile-name">' + App.util.escapeHtml(a.name) + '</span>' +
+          '<span class="acc-tile-bal' + (neg ? ' expense' : '') + '">' + App.util.fmtMoney(a.balance, { currency: a.currency }) + '</span>' +
+          '</button>';
+      }).join('') + '</div>';
   }
 
   function openSheet(editId) {
+    if (currentSheet && currentSheet.parentNode) { currentSheet.remove(); currentSheet = null; }
     editingId = editId || null;
     catDelMode = false;
     if (editId) {
@@ -97,17 +124,17 @@
     }
 
     if (d.type === 'transfer') {
-      h += App.ui.selectField('转出账户', 'f-account', accountOptions(), d.accountId);
-      h += App.ui.selectField('转入账户', 'f-to', accountOptions(), d.toAccountId);
+      h += accountTiles('转出账户', d.accountId, 'accountId');
+      h += accountTiles('转入账户', d.toAccountId, 'toAccountId');
     } else if (d.type === 'loan') {
       h += '<div class="sec-label">方向</div><div class="seg">' +
         '<button class="' + (d.loanDirection === 'lend' ? 'active' : '') + '" data-dir="lend">借出去（别人欠我）</button>' +
         '<button class="' + (d.loanDirection === 'borrow' ? 'active' : '') + '" data-dir="borrow">借进来（我欠别人）</button></div>';
       h += '<label class="field"><span>对方姓名</span><input id="f-party" value="' + App.util.escapeHtml(d.counterparty) + '" placeholder="选填"></label>';
-      h += App.ui.selectField('资金账户', 'f-account', accountOptions(), d.accountId);
+      h += accountTiles('资金账户', d.accountId, 'accountId');
       h += '<label class="field"><span>状态</span><select id="f-loan-status"><option value="open"' + (d.loanStatus === 'open' ? ' selected' : '') + '>未结清</option><option value="settled"' + (d.loanStatus === 'settled' ? ' selected' : '') + '>已结清</option></select></label>';
     } else {
-      h += App.ui.selectField(d.type === 'expense' ? '支出账户' : '收入账户', 'f-account', accountOptions(), d.accountId);
+      h += accountTiles(d.type === 'expense' ? '支出账户' : '收入账户', d.accountId, 'accountId');
     }
 
     h += '<label class="field"><span>金额（元）</span><input id="f-amount" type="number" step="0.01" min="0" value="' +
@@ -142,6 +169,14 @@
     });
     container.querySelectorAll('[data-dir]').forEach(function (b) {
       b.onclick = function () { d.loanDirection = b.getAttribute('data-dir'); renderFields(container); };
+    });
+    container.querySelectorAll('[data-pick]').forEach(function (b) {
+      b.onclick = function () {
+        sync();
+        var grid = b.closest('.acc-pick');
+        d[grid.getAttribute('data-field')] = b.getAttribute('data-pick');
+        renderFields(container);
+      };
     });
     var delModeBtn = container.querySelector('#cat-del-mode');
     if (delModeBtn) delModeBtn.onclick = function () {
@@ -179,10 +214,6 @@
       var tm = container.querySelector('#f-time');
       if (tm) d.time = tm.value;
       d.note = container.querySelector('#f-note').value;
-      var acc = container.querySelector('#f-account');
-      if (acc) d.accountId = acc.value;
-      var to = container.querySelector('#f-to');
-      if (to) d.toAccountId = to.value;
       var ls = container.querySelector('#f-loan-status');
       if (ls) d.loanStatus = ls.value;
       var party = container.querySelector('#f-party');
@@ -236,6 +267,7 @@
 
     chain.then(function () { return App.balance.applyDelta(tx, 1); })
       .then(function () { return App.store.save('transactions', tx); })
+      .then(function () { return touchRecent(d.accountId, d.type === 'transfer' ? d.toAccountId : null); })
       .then(function () {
         if (d.recurring) return App.recurring.saveRule(d.recurring, tx);
       })
@@ -245,6 +277,18 @@
         App.router.go('home');
       })
       .catch(function (e) { App.ui.toast('保存失败：' + e.message, 'error'); });
+  }
+
+  // 记住最近用过的账户，下次记账排最前
+  function touchRecent(accountId, toAccountId) {
+    var settings = App.store.getState().settings || {};
+    var recent = (settings.recentAccountIds || []).slice();
+    [toAccountId, accountId].forEach(function (id) {
+      if (!id) return;
+      recent = recent.filter(function (x) { return x !== id; });
+      recent.unshift(id);
+    });
+    return App.store.saveSettings({ recentAccountIds: recent.slice(0, 8) });
   }
 
   // 新增分类时排到同类末尾
