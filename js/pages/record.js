@@ -190,7 +190,7 @@
     h += '<label class="field"><span>日期</span><input id="f-date" type="date" value="' + d.date + '"></label>';
     h += '<label class="field"><span>备注</span><input id="f-note" value="' + App.util.escapeHtml(d.note) + '" placeholder="选填"></label>';
     h += '<div class="rec-tools">' +
-      '<button id="f-ai">AI 记账</button><button id="f-photo">拍照凭证</button><button id="f-voice">语音输入</button>' +
+      '<button id="f-ai">AI 记账</button><button id="f-photo">拍照 / OCR</button><button id="f-voice">语音输入</button>' +
       '<button id="f-recurring">' + (d.recurring ? '周期：' + App.util.escapeHtml(recurringLabel(d.recurring)) : '设置周期入账') + '</button></div>';
     if (d.photo) h += '<div class="photo-preview">已附加凭证图片</div>';
     h += '<div class="rec-footer"><button class="btn-primary" id="f-save" style="width:100%">保存</button></div>';
@@ -302,7 +302,27 @@
     };
     container.querySelector('#f-photo').onclick = function () {
       sync();
-      App.media.pickPhoto(function (blob) { d.photo = blob; App.ui.toast('凭证已附加'); renderFields(container); });
+      App.media.pickPhoto(function (blob) {
+        d.photo = blob;
+        App.ui.toast('凭证已附加，正在识别金额…');
+        renderFields(container);
+        if (!App.ocr) return;
+        App.ocr.recognize(blob).then(function (r) {
+          if (r.amount > 0) {
+            if (!d.amount) {
+              d.amount = r.amount;
+              App.ui.toast('OCR 已识别金额 ' + App.util.fmtMoney(r.amount) + '，可修改');
+              renderFields(container);
+            } else {
+              App.ui.toast('OCR 识别到 ' + App.util.fmtMoney(r.amount) + '，保留你已填的金额');
+            }
+          } else {
+            App.ui.toast('没识别到金额，可手动填写');
+          }
+        }).catch(function (e) {
+          App.ui.toast(e.message || 'OCR 不可用，可手动填写金额', 'error');
+        });
+      });
     };
     container.querySelector('#f-voice').onclick = function () {
       App.media.voice(function (text) {
