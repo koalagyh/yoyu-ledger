@@ -20,17 +20,26 @@
     var first = new Date(curYear, curMonth, 1);
     var startDow = (first.getDay() + 6) % 7;
     var days = App.util.daysInMonth(curYear, curMonth + 1);
-    var daily = App.balance.dailyMap(curYear + '-' + App.util.pad(curMonth + 1));
+    var monthStr = curYear + '-' + App.util.pad(curMonth + 1);
+    var daily = App.balance.dailyMap(monthStr);
+    var proj = App.balance.projectedMap(monthStr);
     var cells = [];
     for (var i = 0; i < startDow; i++) cells.push('<div class="cal-cell empty-cell"></div>');
     for (var d = 1; d <= days; d++) {
-      var ds = curYear + '-' + App.util.pad(curMonth + 1) + '-' + App.util.pad(d);
+      var ds = monthStr + '-' + App.util.pad(d);
       var s = daily[ds] || {};
+      var p = proj[ds] || null;
       var net = (s.income || 0) - (s.expense || 0);
       var amt = '';
       if (s.income || s.expense) {
         var cls = net >= 0 ? 'income' : 'expense';
-        amt = '<span class="' + cls + ' cal-amt">' + (net >= 0 ? '+' : '') + App.util.fmtMoney(net) + '</span>';
+        amt = '<span class="' + cls + ' cal-amt">' + (net >= 0 ? '+' : '') + App.util.fmtMoney(net) + '</span>' +
+          (p ? '<span class="cal-dot" title="另有周期账待入账"></span>' : '');
+      } else if (p) {
+        // 还没到期的周期账：用浅色 + 虚下划线区分「预计」
+        var pnet = (p.income || 0) - (p.expense || 0);
+        amt = '<span class="cal-amt projected ' + (pnet >= 0 ? 'income' : 'expense') + '">' +
+          (pnet >= 0 ? '+' : '') + App.util.fmtMoney(pnet) + '</span>';
       }
       cells.push('<div class="cal-cell' + (ds === selectedDate ? ' selected' : '') + '" data-date="' + ds + '">' +
         '<span class="cal-day">' + d + '</span>' + amt + '</div>');
@@ -38,10 +47,18 @@
     return cells.join('');
   }
 
+  function defaultDayForMonth() {
+    var today = new Date();
+    if (today.getFullYear() === curYear && today.getMonth() === curMonth) return App.util.dateStr(today);
+    return curYear + '-' + App.util.pad(curMonth + 1) + '-01';
+  }
+
   function renderDayDetail() {
     var s = App.balance.daySummary(selectedDate);
-    if (!s.transactions.length) return '<div class="empty">这一天没有流水</div>';
-    return s.transactions.slice().sort(function (a, b) {
+    var monthMap = App.balance.projectedMap(selectedDate.slice(0, 7));
+    var projected = (monthMap[selectedDate] || {}).items || [];
+
+    var rows = s.transactions.slice().sort(function (a, b) {
       return (b.time || '').localeCompare(a.time || '');
     }).map(function (t) {
       var sign = t.type === 'income' ? '+' : (t.type === 'expense' ? '-' : '');
@@ -57,6 +74,25 @@
         '<div class="tx-sub">' + App.util.escapeHtml((account || {}).name || '') + ledgerTag(t.ledgerId) + photo + '</div></div>' +
         '<div class="tx-amt ' + cls + '">' + sign + App.util.fmtMoney(t.amount) + '</div></div>';
     }).join('');
+
+    // 周期账未来期次：只展示，不入账
+    var projRows = projected.map(function (t) {
+      var sign = t.type === 'income' ? '+' : (t.type === 'expense' ? '-' : '');
+      var cls = t.type === 'income' ? 'income' : (t.type === 'expense' ? 'expense' : '');
+      var label = categoryName(t.categoryId);
+      if (t.type === 'transfer') label = '转账';
+      if (t.type === 'loan') label = t.loanDirection === 'lend' ? '借出' : '借入';
+      var rule = App.store.getState().recurringRules.find(function (r) { return r.id === t.recurringRuleId; });
+      var ruleName = rule ? App.recurring.ruleLabel(rule) : '周期';
+      return '<div class="tx-row projected" data-proj="1">' +
+        '<div class="tx-main"><div class="tx-cat">' + App.util.escapeHtml(label) + '<span class="proj-tag">预计</span>' +
+          (t.note ? ' · ' + App.util.escapeHtml(t.note) : '') + '</div>' +
+        '<div class="tx-sub">' + App.util.escapeHtml(ruleName) + ' · 到期自动入账' + ledgerTag(t.ledgerId) + '</div></div>' +
+        '<div class="tx-amt ' + cls + '">' + sign + App.util.fmtMoney(t.amount) + '</div></div>';
+    }).join('');
+
+    if (!rows && !projRows) return '<div class="empty">这一天没有流水</div>';
+    return rows + projRows;
   }
 
   App.pages.home = function (view, params) {
@@ -89,10 +125,12 @@
 
     view.querySelector('[data-act="prev"]').onclick = function () {
       curMonth--; if (curMonth < 0) { curMonth = 11; curYear--; }
+      selectedDate = defaultDayForMonth();
       App.router.go('home');
     };
     view.querySelector('[data-act="next"]').onclick = function () {
       curMonth++; if (curMonth > 11) { curMonth = 0; curYear++; }
+      selectedDate = defaultDayForMonth();
       App.router.go('home');
     };
     view.querySelector('#cal-grid').addEventListener('click', function (e) {
@@ -117,7 +155,9 @@
         return;
       }
       var row = e.target.closest('.tx-row');
-      if (row) App.pages.record.openEdit(row.getAttribute('data-id'));
+      if (!row) return;
+      if (row.classList.contains('projected')) return App.ui.toast('这是周期账的预计流水，到期后会自动入账');
+      App.pages.record.openEdit(row.getAttribute('data-id'));
     });
   };
 })(window.App = window.App || {});

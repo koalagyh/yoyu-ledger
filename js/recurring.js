@@ -8,16 +8,17 @@
   // 计算 >= from 的下一次执行日期
   function calcNextDate(rule, from) {
     from = from || rule.startDate;
-    var y = Number(from.slice(0, 4)), m = Number(from.slice(5, 7)), d = Number(from.slice(8, 10));
+    var fy = Number(from.slice(0, 4)), fm = Number(from.slice(5, 7)), fd = Number(from.slice(8, 10));
     if (rule.ruleType === 'monthly-day' || rule.ruleType === 'monthly-multi') {
       var days = (rule.daysOfMonth || [8]).slice().sort(function (a, b) { return a - b; });
-      for (var k = 0; k < 120; k++) {
+      var y = fy, m = fm;
+      for (var k = 0; k < 240; k++) {
         var dim = daysInMonth(y, m);
         for (var i = 0; i < days.length; i++) {
           var day = Math.min(days[i], dim);
-          if (m > Number(from.slice(5, 7)) || (m === Number(from.slice(5, 7)) && day >= d)) {
-            return y + '-' + App.util.pad(m) + '-' + App.util.pad(day);
-          }
+          // 必须真正比较年月日，否则跨月后永远匹配不上
+          var after = (y > fy) || (y === fy && m > fm) || (y === fy && m === fm && day >= fd);
+          if (after) return y + '-' + App.util.pad(m) + '-' + App.util.pad(day);
         }
         m++; if (m > 12) { m = 1; y++; }
       }
@@ -84,6 +85,12 @@
         rule.nextRunDate = next;
         if (!next) { rule.status = 'done'; break; }
       }
+      // 期数用完 / 超过截止日期，规则就该收尾（不必等到下次到期才判断）
+      if (rule.endType === 'count' && Number(rule.generatedCount || 0) >= Number(rule.count || 0)) {
+        rule.status = 'done'; rule.nextRunDate = null;
+      } else if (rule.endType === 'until' && rule.untilDate && rule.nextRunDate && rule.nextRunDate > rule.untilDate) {
+        rule.status = 'done'; rule.nextRunDate = null;
+      }
       puts.recurringRules.push(rule);
     });
 
@@ -140,6 +147,43 @@
     });
     if (!r.nextRunDate) return Promise.resolve();
     return App.store.save('recurringRules', r);
+  }
+
+  // 投影未来期次（不写库、不改余额），用于日历上显示「预计」的周期账
+  function projectRange(start, end, ledgerIds) {
+    var out = [];
+    var today = App.util.dateStr();
+    var rules = App.store.getState().recurringRules.filter(function (r) {
+      return r.status === 'active' && ledgerIds.indexOf(r.ledgerId) >= 0;
+    });
+    rules.forEach(function (rule) {
+      var remaining = rule.endType === 'count'
+        ? Math.max(0, Number(rule.count || 0) - Number(rule.generatedCount || 0))
+        : Infinity;
+      var made = 0, guard = 0;
+      var cursor = rule.nextRunDate;
+      while (cursor && cursor <= end && guard++ < 400 && made < remaining) {
+        if (rule.endType === 'until' && rule.untilDate && cursor > rule.untilDate) break;
+        if (cursor > today) {
+          var tpl = rule.template || {};
+          out.push({
+            id: 'proj-' + rule.id + '-' + cursor,
+            ledgerId: rule.ledgerId,
+            type: tpl.type, amount: tpl.amount,
+            categoryId: tpl.categoryId, subCategoryId: tpl.subCategoryId,
+            accountId: tpl.accountId, toAccountId: tpl.toAccountId,
+            loanDirection: tpl.loanDirection, counterparty: tpl.counterparty,
+            note: tpl.note,
+            date: cursor,
+            projected: true,
+            recurringRuleId: rule.id
+          });
+          made++;
+        }
+        cursor = calcNextDate(rule, App.util.addDays(cursor, 1));
+      }
+    });
+    return out;
   }
 
   function ruleLabel(r) {
@@ -203,5 +247,5 @@
     });
   }
 
-  App.recurring = { calcNextDate, reachedEnd, runDueRules, saveRule, openRuleSheet, ruleLabel, TYPE_NAMES };
+  App.recurring = { calcNextDate, reachedEnd, runDueRules, saveRule, openRuleSheet, ruleLabel, projectRange, TYPE_NAMES };
 })(window.App = window.App || {});

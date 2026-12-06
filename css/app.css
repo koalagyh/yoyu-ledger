@@ -65,6 +65,11 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .cal-cell.selected { background: #e0e7ff; }
 .cal-day { font-size: 13px; }
 .cal-amt { font-size: 10px; margin-top: 2px; }
+.cal-amt.projected { opacity: .62; border-bottom: 1px dashed currentColor; }
+.cal-dot { display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: var(--muted-text); margin-top: 1px; }
+.tx-row.projected { opacity: .78; }
+.tx-row.projected .tx-cat { color: var(--muted-text); }
+.proj-tag { display: inline-block; font-size: 10px; padding: 0 4px; margin-left: 4px; border: 1px dashed var(--muted-text); border-radius: 4px; color: var(--muted-text); }
 .tx-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
 .tx-row:last-child { border-bottom: 0; }
 .tx-cat { font-size: 14px; }

@@ -38,6 +38,22 @@
     return map;
   }
 
+  // 该月「还没到期」的周期账（预计），用于日历展示，不计入实际收支
+  function projectedMap(monthStr) {
+    var prefix = String(monthStr || App.util.dateStr()).slice(0, 7);
+    var map = {};
+    var list = App.recurring && App.recurring.projectRange
+      ? App.recurring.projectRange(prefix + '-01', prefix + '-31', App.store.getVisibleLedgerIds())
+      : [];
+    list.forEach(function (t) {
+      if (!map[t.date]) map[t.date] = { income: 0, expense: 0, items: [] };
+      if (t.type === 'income') map[t.date].income += Number(t.amount || 0);
+      else if (t.type === 'expense') map[t.date].expense += Number(t.amount || 0);
+      map[t.date].items.push(t);
+    });
+    return map;
+  }
+
   // 对账户应用一笔流水的余额变动。sign=+1 写入，-1 撤销。
   function applyDelta(tx, sign) {
     sign = sign === -1 ? -1 : 1;
@@ -116,5 +132,5 @@
   }
 
   App.balance = App.balance || {};
-  Object.assign(App.balance, { visibleTransactions, monthSummary, daySummary, dailyMap, applyDelta, totals, updateRatesOnline });
+  Object.assign(App.balance, { visibleTransactions, monthSummary, daySummary, dailyMap, projectedMap, applyDelta, totals, updateRatesOnline });
 })(window.App = window.App || {});
