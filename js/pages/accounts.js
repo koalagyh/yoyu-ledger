@@ -74,7 +74,10 @@
     view.querySelectorAll('[data-acc]').forEach(function (row) {
       function open() {
         var a = App.store.accountById(row.getAttribute('data-acc'));
-        if (a) openAccountSheet(a);
+        if (!a) return;
+        // 借款账户点开先看这个人的借款流水，可在里面结清
+        if (a.type === 'loan') return openAccountDetail(a.id);
+        openAccountSheet(a);
       }
       row.onclick = open;
       // 直接点余额数字也进编辑（核对余额时最常点这里）

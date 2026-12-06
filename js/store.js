@@ -21,8 +21,16 @@
       state.accounts.sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
       if (!state.ledgers.length) return seed();
       if (!state.settings) state.settings = App.model.createDefaultSettings(state.ledgers[0].id);
-      return migrateLiabilitySign().then(function () { return state; });
+      return ensureLoanType().then(function () { return migrateLiabilitySign(); }).then(function () { return state; });
     });
+  }
+
+  // 老账本升级：确保「借款」账户类型存在（借款流水按对方姓名自动建账户要用）
+  function ensureLoanType() {
+    var list = ((state.settings && state.settings.accountTypes) || App.model.ACCOUNT_TYPES).slice();
+    if (list.some(function (t) { return t.id === 'loan'; })) return Promise.resolve();
+    list.push({ id: 'loan', name: '借款' });
+    return saveSettings({ accountTypes: list });
   }
 
   // 旧数据里负债账户余额存的是正数，统一改成负数（只执行一次）

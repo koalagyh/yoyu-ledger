@@ -6,7 +6,8 @@
     { id: 'bank', name: '银行卡' },
     { id: 'ewallet', name: '电子钱包' },
     { id: 'investment', name: '投资' },
-    { id: 'liability', name: '负债' }
+    { id: 'liability', name: '负债' },
+    { id: 'loan', name: '借款' }
   ];
 
   var DEFAULT_CATEGORIES = {

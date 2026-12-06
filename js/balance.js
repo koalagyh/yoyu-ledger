@@ -101,6 +101,7 @@
       state.accounts.filter(function (a) { return a.ledgerId === lid && !a.archived; }).forEach(function (a) {
         var v = a.balance * App.store.rateOf(a.currency);
         if (a.type === 'liability') liability -= Math.abs(v);
+        else if (a.type === 'loan') return; // 借款账户是镜像，借款金额已单独在借款栏统计，不能重复计入资产
         else asset += v;
       });
     });

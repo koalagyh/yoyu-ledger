@@ -130,7 +130,19 @@
       h += '<div class="sec-label">方向</div><div class="seg">' +
         '<button class="' + (d.loanDirection === 'lend' ? 'active' : '') + '" data-dir="lend">借出去（别人欠我）</button>' +
         '<button class="' + (d.loanDirection === 'borrow' ? 'active' : '') + '" data-dir="borrow">借进来（我欠别人）</button></div>';
-      h += '<label class="field"><span>对方姓名</span><input id="f-party" value="' + App.util.escapeHtml(d.counterparty) + '" placeholder="选填"></label>';
+      h += '<label class="field"><span>对方姓名</span><input id="f-party" value="' + App.util.escapeHtml(d.counterparty) + '" placeholder="例如：哥哥"></label>';
+      var loanAccs = App.loans ? App.loans.loanAccounts() : [];
+      if (loanAccs.length) {
+        h += '<div class="sec-label"><span>对方借款账户 <span class="muted">点选可带入姓名</span></span></div>' +
+          '<div class="acc-pick loan-pick" data-field="loanAccountId">' + loanAccs.map(function (a) {
+            var bal = Number(a.balance || 0);
+            return '<button class="acc-tile' + (d.loanAccountId === a.id ? ' active' : '') + '" data-pick="' + a.id + '">' +
+              '<span class="acc-tile-name">' + App.util.escapeHtml(a.name) + '</span>' +
+              '<span class="acc-tile-bal' + (bal < 0 ? ' expense' : '') + '">未结清 ' + App.util.fmtMoney(Math.abs(bal)) + (bal < 0 ? '（我欠）' : '（欠我）') + '</span>' +
+              '</button>';
+          }).join('') + '</div>';
+      }
+      h += '<div class="tx-sub" style="margin:-2px 0 10px">填写对方姓名保存后，会自动生成「姓名借款账户」；同一个人的借款都归到这一个账户里。</div>';
       h += accountTiles('资金账户', d.accountId, 'accountId');
       h += '<label class="field"><span>状态</span><select id="f-loan-status"><option value="open"' + (d.loanStatus === 'open' ? ' selected' : '') + '>未结清</option><option value="settled"' + (d.loanStatus === 'settled' ? ' selected' : '') + '>已结清</option></select></label>';
     } else {
@@ -174,7 +186,12 @@
       b.onclick = function () {
         sync();
         var grid = b.closest('.acc-pick');
-        d[grid.getAttribute('data-field')] = b.getAttribute('data-pick');
+        var field = grid.getAttribute('data-field');
+        d[field] = b.getAttribute('data-pick');
+        if (field === 'loanAccountId') {
+          var la = App.loans.loanAccounts().find(function (x) { return x.id === d.loanAccountId; });
+          if (la) d.counterparty = la.counterparty;
+        }
         renderFields(container);
       };
     });
@@ -260,13 +277,21 @@
     });
 
     var chain;
-    if (editingId) {
-      var old = state.transactions.find(function (x) { return x.id === editingId; });
-      chain = old ? App.balance.applyDelta(old, -1) : Promise.resolve();
-    } else chain = Promise.resolve();
+    var old = editingId ? state.transactions.find(function (x) { return x.id === editingId; }) : null;
+    if (old) chain = App.balance.applyDelta(old, -1);
+    else chain = Promise.resolve();
+
+    // 借款按对方姓名自动建/复用借款账户，并把账户 id 写进流水
+    if (d.type === 'loan' && App.loans) {
+      chain = chain.then(function () { return App.loans.ensureAccount(tx); })
+        .then(function (acc) { if (acc) tx.loanAccountId = acc.id; });
+    }
 
     chain.then(function () { return App.balance.applyDelta(tx, 1); })
       .then(function () { return App.store.save('transactions', tx); })
+      .then(function () {
+        return (d.type === 'loan' || (old && old.type === 'loan')) && App.loans ? App.loans.recomputeAll() : null;
+      })
       .then(function () { return touchRecent(d.accountId, d.type === 'transfer' ? d.toAccountId : null); })
       .then(function () {
         if (d.recurring) return App.recurring.saveRule(d.recurring, tx);
