@@ -44,7 +44,8 @@ const tests = [
   'p39-android-shell.test.js',
   'p40-autobook-card.test.js',
   'p41-add-back-home.test.js',
-  'p42-cloud-sync.test.js'
+  'p42-cloud-sync.test.js',
+  'p43-tx-label.test.js'
 ];
 
 let failed = 0;
