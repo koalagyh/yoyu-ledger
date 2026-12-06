@@ -111,6 +111,11 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .tot-item { text-align: center; font-size: 12px; }
 .tot-item .big { font-size: 16px; }
 .tot-item .big.loan { color: var(--accent); }
+.loan-status { display: inline-block; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--bg); color: var(--muted-text); }
+.loan-status.open { background: #e0e7ff; color: var(--accent); }
+.loan-row.settled { opacity: .45; }
+.loan-row.settled .tx-cat { text-decoration: line-through; }
+.loan-row.settled .loan-status { text-decoration: none; }
 .group-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
 .acc-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
 .acc-row:last-child { border-bottom: 0; }

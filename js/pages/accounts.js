@@ -99,6 +99,7 @@
         App.util.escapeHtml(typeName(account.type)) + '</option>' + opts;
     }
     // 负债账户按「欠款」录正数（存负数）；其他账户照实显示，负数就显示负数
+    var isLoan = !!(account && account.type === 'loan');
     var balValue = 0;
     if (account) balValue = account.type === 'liability' ? Math.abs(App.util.toYuan(account.balance)) : App.util.toYuan(account.balance);
     App.ui.sheet(isEdit ? '编辑账户' : '新增账户',
@@ -109,8 +110,9 @@
           return '<option' + (account && account.currency === r.currency ? ' selected' : '') + '>' + App.util.escapeHtml(r.currency) + '</option>';
         }).join('') +
       '</select></label>' +
-      '<label class="field"><span id="a-bal-label">' + (curType === 'liability' ? '当前欠款（元，填正数）' : '当前余额（元）') + '</span>' +
-        '<input id="a-bal" type="number" step="0.01" value="' + balValue + '"></label>' +
+      '<label class="field"><span id="a-bal-label">' + (isLoan ? '未结清借款（由流水自动计算）' : (curType === 'liability' ? '当前欠款（元，填正数）' : '当前余额（元）')) + '</span>' +
+        '<input id="a-bal" type="number" step="0.01" value="' + balValue + '"' +
+        (isLoan ? ' readonly title="借款账户余额由未结清借款流水自动计算"' : '') + '></label>' +
       '<button class="btn-primary" id="a-save" style="width:100%">保存</button>' +
       (isEdit ? '<button class="btn-ghost" id="a-txs" style="width:100%;margin-top:8px">查看该账户流水</button>' +
         '<button class="btn-ghost" id="a-del" style="width:100%;margin-top:8px;color:var(--expense)">删除账户</button>' : ''),
@@ -134,7 +136,8 @@
           var name = body.querySelector('#a-name').value.trim();
           if (!name) return App.ui.toast('请输入账户名', 'error');
           var type = typeSel.value;
-          var cents = App.util.toCents(body.querySelector('#a-bal').value);
+          // 借款账户余额是未结清流水的镜像，不让手工改坏
+          var cents = isLoan ? account.balance : App.util.toCents(body.querySelector('#a-bal').value);
           if (type === 'liability') cents = -Math.abs(cents);
           var data = {
             id: account ? account.id : App.util.uid(),
@@ -227,6 +230,7 @@
   function openAccountDetail(id) {
     var a = App.store.accountById(id);
     if (!a) return;
+    if (a.type === 'loan') return openLoanAccountDetail(a);
     var txs = App.balance.visibleTransactions().filter(function (t) { return t.accountId === id || t.toAccountId === id; })
       .sort(function (x, y) { return (y.date + y.time).localeCompare(x.date + x.time); });
     var list = txs.length ? txs.map(function (t) {
@@ -242,6 +246,46 @@
       '</div><div class="row" style="margin-bottom:8px"><h3>流水</h3><button class="link-btn" id="back-edit">编辑账户</button></div>' + list,
       function (body, mask) {
         body.querySelector('#back-edit').onclick = function () { mask.remove(); openAccountSheet(a); };
+      });
+  }
+
+  // 借款账户：按对方汇总借款流水，点一笔即可标记结清 / 恢复未结清
+  function openLoanAccountDetail(a) {
+    var txs = App.loans.relatedTxs(a).slice().sort(function (x, y) {
+      return String(y.date + (y.time || '')).localeCompare(String(x.date + (x.time || '')));
+    });
+    var list = txs.length ? txs.map(function (t) {
+      var settled = t.loanStatus === 'settled';
+      var lend = t.loanDirection === 'lend';
+      var label = (lend ? '借出' : '借入') + ' · ' + (t.counterparty || '') + (t.note ? ' · ' + t.note : '');
+      return '<div class="tx-row loan-row' + (settled ? ' settled' : '') + '" data-loan-tx="' + t.id + '">' +
+        '<div class="tx-main"><div class="tx-cat"><span class="loan-status' + (settled ? '' : ' open') + '">' +
+        (settled ? '已结清' : '未结清') + '</span> ' + App.util.escapeHtml(label) + '</div>' +
+        '<div class="tx-sub">' + App.util.escapeHtml(t.date) + ' · 点这笔标记为' + (settled ? '未结清' : '已结清') + '</div></div>' +
+        '<div class="tx-amt ' + (lend ? 'income' : 'expense') + '">' + (lend ? '+' : '-') + App.util.fmtMoney(t.amount) + '</div></div>';
+    }).join('') : '<div class="empty">暂无借款流水</div>';
+
+    App.ui.sheet(a.name,
+      '<div class="card"><div class="row"><span>未结清借款</span><strong>' + App.util.fmtMoney(a.balance, { currency: a.currency }) + '</strong></div>' +
+      '<div class="tx-sub" style="margin-top:6px">借出＝别人欠我（正数），借入＝我欠别人（负数）。点下面任意一笔可切换结清状态；结清后变灰，不再计入借款合计。</div></div>' +
+      '<div class="row" style="margin-bottom:8px"><h3>借款流水</h3><button class="link-btn" id="back-edit">编辑账户</button></div>' + list,
+      function (body, mask) {
+        body.querySelector('#back-edit').onclick = function () { mask.remove(); openAccountSheet(a); };
+        body.querySelectorAll('[data-loan-tx]').forEach(function (row) {
+          row.onclick = function () {
+            var id = row.getAttribute('data-loan-tx');
+            var tx = App.store.getState().transactions.find(function (x) { return x.id === id; });
+            if (!tx) return;
+            var willSettle = tx.loanStatus !== 'settled';
+            App.ui.confirmBox('把「' + (tx.note || tx.counterparty || '这笔借款') + '」标记为' +
+              (willSettle ? '已结清' : '未结清') + '？', async function () {
+              await App.loans.toggleStatus(id);
+              mask.remove();
+              App.router.go('accounts');
+              openAccountDetail(a.id);
+            });
+          };
+        });
       });
   }
 
