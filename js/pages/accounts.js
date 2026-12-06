@@ -22,7 +22,8 @@
       '<div class="tot-item"><span class="muted">总负债</span><div class="big">' + App.util.fmtMoney(totals.liability) + '</div></div>' +
       '<div class="tot-item"><span class="muted">净资产</span><div class="big ' + (totals.net >= 0 ? 'income' : 'expense') + '">' + App.util.fmtMoney(totals.net) + '</div></div>' +
       '</div>' +
-      '<div class="row" style="margin-bottom:10px"><h3>账户</h3><button class="link-btn" id="add-account">+ 新增账户</button></div>';
+      '<div class="row" style="margin-bottom:10px"><h3>账户</h3><button class="link-btn" id="add-account">+ 新增账户</button></div>' +
+      '<div class="tx-sub" style="margin:-6px 0 10px">点账户或余额可直接修改，用于人工核对</div>';
 
     var list = types();
     list.forEach(function (t) {
@@ -63,10 +64,14 @@
     var mt = view.querySelector('#manage-types');
     if (mt) mt.onclick = function () { openTypeManager(); };
     view.querySelectorAll('[data-acc]').forEach(function (row) {
-      row.onclick = function () {
+      function open() {
         var a = App.store.accountById(row.getAttribute('data-acc'));
         if (a) openAccountSheet(a);
-      };
+      }
+      row.onclick = open;
+      // 直接点余额数字也进编辑（核对余额时最常点这里）
+      var bal = row.querySelector('.acc-balance');
+      if (bal) bal.onclick = function (e) { e.stopPropagation(); open(); };
     });
   };
 
@@ -77,8 +82,9 @@
     var opts = types().map(function (t) {
       return '<option value="' + t.id + '"' + (curType === t.id ? ' selected' : '') + '>' + App.util.escapeHtml(t.name) + '</option>';
     }).join('');
-    // 负债账户按「欠款」录正数，存进去是负数
-    var balValue = account ? Math.abs(App.util.toYuan(account.balance)) : 0;
+    // 负债账户按「欠款」录正数（存负数）；其他账户照实显示，负数就显示负数
+    var balValue = 0;
+    if (account) balValue = account.type === 'liability' ? Math.abs(App.util.toYuan(account.balance)) : App.util.toYuan(account.balance);
     App.ui.sheet(isEdit ? '编辑账户' : '新增账户',
       '<label class="field"><span>账户名称</span><input id="a-name" value="' + (account ? App.util.escapeHtml(account.name) : '') + '"></label>' +
       '<div class="field"><span>类型 <button class="link-btn" id="a-types" type="button">管理类型</button></span><select id="a-type">' + opts + '</select></div>' +
@@ -92,8 +98,14 @@
         '<button class="btn-ghost" id="a-del" style="width:100%;margin-top:8px;color:var(--expense)">删除账户</button>' : ''),
       function (body, mask) {
         var typeSel = body.querySelector('#a-type');
+        var balInput = body.querySelector('#a-bal');
         typeSel.onchange = function () {
-          body.querySelector('#a-bal-label').textContent = typeSel.value === 'liability' ? '当前欠款（元，填正数）' : '当前余额（元）';
+          var isLiab = typeSel.value === 'liability';
+          body.querySelector('#a-bal-label').textContent = isLiab ? '当前欠款（元，填正数）' : '当前余额（元）';
+          // 切到负债时统一成欠款正数，切回来时还原符号
+          var v = Math.abs(Number(balInput.value) || 0);
+          balInput.value = isLiab ? v : (curType === 'liability' ? -v : Number(balInput.value) || 0);
+          curType = typeSel.value;
         };
         body.querySelector('#a-types').onclick = function (e) {
           e.preventDefault();
