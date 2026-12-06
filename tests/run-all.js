@@ -42,7 +42,8 @@ const tests = [
   'p37-ocr.test.js',
   'p38-native-bridge.test.js',
   'p39-android-shell.test.js',
-  'p40-autobook-card.test.js'
+  'p40-autobook-card.test.js',
+  'p41-add-back-home.test.js'
 ];
 
 let failed = 0;

@@ -91,24 +91,29 @@
     }, function () {
       // 点 X / 点遮罩退出时，已经填好的这一笔直接保存，不用再点「保存」
       if (currentSync && currentBody) currentSync();
-      if (!canAutoSave()) return clearSheet();
+      if (!canAutoSave()) {
+        clearSheet();
+        // 从加号进来的，关掉弹层就回首页日历流水，不能留一张空白页
+        if (App.router.current() === 'add') App.router.go('home');
+        return;
+      }
       save('auto');
     });
   }
 
-  // 只有能形成一条完整流水时才自动保存；空草稿直接关掉，不弹「请输入金额」
+  // 记完账回到首页日历流水；从加号进来的顺带定位到这笔流水的日期，能立刻看到
+  function backToHome(dateStr) {
+    if (App.router.current() === 'add' && dateStr) return App.router.go('home', { date: dateStr });
+    App.router.go('home');
+  }
+
+  // 点 X 退出就该把这笔留下：只要填了金额（或选了「已结清」）就算数，
+  // 没选分类/账户由保存时补默认值，不再因为「不完整」把用户填的东西丢掉
   function canAutoSave() {
     var d = draft;
-    if (!d || !d.accountId) return false;
-    if (d.type === 'loan' && (d.loanAction === 'partial' || d.loanAction === 'settled')) {
-      var ledger = App.store.getVisibleLedgerIds()[0];
-      var acc = d.loanAccountId ? App.store.accountById(d.loanAccountId) : App.loans.findAccount(d.counterparty, ledger);
-      return !!acc && (d.loanAction === 'settled' || d.amount > 0);
-    }
-    if (!(d.amount > 0)) return false;
-    if ((d.type === 'expense' || d.type === 'income') && !d.categoryId) return false;
-    if (d.type === 'transfer' && (!d.toAccountId || d.toAccountId === d.accountId)) return false;
-    return true;
+    if (!d) return false;
+    if (d.type === 'loan' && d.loanAction === 'settled') return true;
+    return Number(d.amount) > 0;
   }
 
   function renderBody(body) {
@@ -338,13 +343,26 @@
 
   function save(mode) {
     if (saving) return;
+    var auto = mode === 'auto';
     var d = draft;
     var loanAction = d.type === 'loan' ? (d.loanAction || 'open') : 'open';
     // 已结清是一次还清剩余，不需要再填金额
     if (loanAction !== 'settled' && (!d.amount || d.amount <= 0)) return App.ui.toast('请输入金额', 'error');
-    if (!d.accountId) return App.ui.toast('请选择账户', 'error');
-    if ((d.type === 'expense' || d.type === 'income') && !d.categoryId) return App.ui.toast('请选择分类', 'error');
-    if (d.type === 'transfer' && (!d.toAccountId || d.toAccountId === d.accountId)) return App.ui.toast('转账需要两个不同账户', 'error');
+    if (!d.accountId) {
+      if (!auto) return App.ui.toast('请选择账户', 'error');
+      // 自动保存：没选账户就用第一个资金账户兜底
+      var fallback = accounts();
+      d.accountId = fallback.length ? fallback[0].id : null;
+      if (!d.accountId) return;
+    }
+    if ((d.type === 'expense' || d.type === 'income') && !d.categoryId && !auto) {
+      return App.ui.toast('请选择分类', 'error');
+    }
+    if (d.type === 'transfer' && (!d.toAccountId || d.toAccountId === d.accountId)) {
+      if (!auto) return App.ui.toast('转账需要两个不同账户', 'error');
+      // 自动保存：只有一个账户时转不出去，按支出记更贴近事实
+      d.type = 'expense';
+    }
 
     var state = App.store.getState();
     var ledger = App.store.getVisibleLedgerIds()[0];
@@ -352,7 +370,15 @@
     // 部分结算 / 已结清：不新增借款，只对已有借款做结算
     if (d.type === 'loan' && (loanAction === 'partial' || loanAction === 'settled')) {
       var acc = d.loanAccountId ? App.store.accountById(d.loanAccountId) : App.loans.findAccount(d.counterparty, ledger);
-      if (!acc) return App.ui.toast('还没有这个人的借款，请先记一笔借出', 'error');
+      if (!acc) {
+        // 自动保存时没有对应的借款，静默关掉，别用错误弹窗拦住用户退出
+        if (auto) {
+          clearSheet();
+          if (App.router.current() === 'add') App.router.go('home');
+          return;
+        }
+        return App.ui.toast('还没有这个人的借款，请先记一笔借出', 'error');
+      }
       saving = true;
       var chainPay = loanAction === 'settled' ? App.loans.settleAccount(acc.id, d.date)
         : App.loans.repayAccount(acc.id, d.amount, d.date);
@@ -363,7 +389,7 @@
         clearSheet();
         App.ui.toast(left > 0 ? '已结算，还有 ' + App.util.fmtMoney(left) + ' 未结清'
           : (mode === 'auto' ? '已自动结算' : (loanAction === 'settled' ? '已全部结清' : '已部分结算')));
-        App.router.go('home');
+        backToHome(d.date);
       }).catch(function (err) {
         saving = false;
         App.ui.toast(err.message, 'error');
@@ -409,7 +435,7 @@
         if (currentSheet) currentSheet.remove();
         clearSheet();
         App.ui.toast(mode === 'auto' ? '已自动保存' : (editingId ? '已更新' : '已记账'));
-        App.router.go('home');
+        backToHome(tx.date);
       })
       .catch(function (e) {
         saving = false;
@@ -458,7 +484,11 @@
     });
   }
 
-  App.pages.add = function () { openSheet(); };
+  // 点加号：先把首页铺回底下，弹层关掉后不会留下一张空白页
+  App.pages.add = function (view) {
+    if (view && App.pages.home) App.pages.home(view, {});
+    openSheet();
+  };
   App.pages.record = App.pages.record || {};
   App.pages.record.openEdit = function (id) { openSheet(id); };
   App.pages.record.openAI = function () {
