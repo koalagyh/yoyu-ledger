@@ -28,6 +28,8 @@
 
   function back() {
     if (closeTop()) return true;
+    // 先回到路由栈里的上一页（同一 tab 的子页面也算），再谈非首页回首页
+    if (App.router.back && App.router.back()) return true;
     var cur = App.router.current ? App.router.current() : 'home';
     if (cur !== 'home') {
       App.router.go('home');
