@@ -266,10 +266,13 @@
         '<div class="tx-sub" style="margin:-4px 0 10px">借出＝本次借的钱；部分结算＝本次还的钱；已结清＝剩余一次还清。</div>';
     }
 
-    var accountChip = d.type === 'transfer' ? '' :
-      '<button class="rec-chip rec-account-chip" data-picker="accountId">' +
-        App.util.escapeHtml((App.store.accountById(d.accountId) || {}).name || '选择账户') + '</button>';
-    h += '<div class="rec-amount-row">' + accountChip +
+    if (d.type === 'expense' || d.type === 'income') {
+      var accName = (App.store.accountById(d.accountId) || {}).name || '未选择';
+      h += '<button class="rec-account-row" data-picker="accountId">' +
+        '<span>' + (d.type === 'expense' ? '支出账户' : '收入账户') + '</span>' +
+        '<span class="rec-account-value">' + App.util.escapeHtml(accName) + ' ›</span></button>';
+    }
+    h += '<div class="rec-amount-row">' +
       '<span class="rec-cur">CNY</span>' +
       '<input id="f-amount" type="text" inputmode="decimal" value="' + App.util.escapeHtml(calc.text) + '" placeholder="0.00">' +
       '<label class="rec-date-chip">今天 <input id="f-date" type="date" value="' + d.date + '"></label></div>';
