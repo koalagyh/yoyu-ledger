@@ -58,7 +58,8 @@ const tests = [
   'p54-bill-import.test.js',
   'p55-stats-report.test.js',
   'p56-bill-batch.test.js',
-  'p57-mine-fold.test.js'
+  'p57-mine-fold.test.js',
+  'p58-accounts-overview.test.js'
 ];
 
 let failed = 0;

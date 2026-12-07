@@ -140,6 +140,25 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .acc-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
 .acc-row:last-child { border-bottom: 0; }
 .acc-balance { font-weight: 600; font-size: 14px; }
+/* 账户页：净资产卡片 + 分组折叠 */
+.net-head { display: flex; align-items: center; justify-content: space-between; }
+.privacy-eye { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--bg); color: var(--muted-text); cursor: pointer; }
+.privacy-eye.hidden { color: var(--accent); }
+.net-value { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; font-size: 28px; line-height: 1.2; font-weight: 600; }
+.net-currency { font-size: 11px; font-weight: 500; padding: 2px 7px; border-radius: 6px; background: var(--secondary); color: var(--muted-text); }
+.net-sub { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 8px; font-size: 12px; color: var(--muted-text); }
+.net-sub b { font-weight: 500; color: var(--foreground); }
+.loan-line { margin-top: 6px; font-size: 11px; color: var(--muted-text); }
+.acc-group-head { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 0; margin-bottom: 8px; cursor: pointer; text-align: left; color: var(--foreground); }
+.acc-group-head.group-title { margin-bottom: 8px; }
+.acc-group-icon, .acc-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--secondary); color: var(--accent); }
+.acc-group-icon { width: 20px; height: 20px; font-size: 11px; }
+.acc-icon { width: 32px; height: 32px; font-size: 13px; }
+.acc-group-name { flex: 1; }
+.acc-chevron { color: var(--muted-text); font-size: 12px; }
+.acc-row { gap: 10px; }
+.acc-info { flex: 1; min-width: 0; }
+.acc-name { font-size: 14px; }
 .rate-row { display: flex; align-items: center; gap: 8px; }
 .rate-row .field { flex: 1; }
 .rate-row .link-btn { flex: 0 0 auto; padding-bottom: 12px; }
