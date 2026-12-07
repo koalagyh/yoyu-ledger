@@ -9,6 +9,62 @@
   var currentSync = null;
   var saving = false;
   var catDelMode = false;
+  var catExpanded = false;
+  var aiSuggest = null;
+  // 内置数字键盘（支持加减乘除），显示的是「元」字符串，存草稿时再换算成分
+  var calc = { text: '0', acc: 0, op: null, waiting: false };
+
+  var CAT_ICON = {
+    '日常': '日', '餐饮': '餐', '交通': '行', '住宿': '宿', '居住': '住', '门票': '票',
+    '通讯': '讯', '购物': '购', '酒水': '酒', '娱乐': '乐', '医疗': '医', '招待': '待',
+    '礼品': '礼', '装修': '装', '赠予': '赠', '工资': '薪', '奖金': '奖', '投资': '投',
+    '兼职': '兼', '其他': '其'
+  };
+  function catIcon(c, i) {
+    return CAT_ICON[c.name] || (c.name || '账').slice(0, 1);
+  }
+  function catColor(i) { return 'var(--viz-series-' + ((i % 9) + 1) + ')'; }
+
+  function resetCalcFromDraft() {
+    calc = {
+      text: draft && draft.amount ? App.util.toYuan(draft.amount).toFixed(2) : '0',
+      acc: 0, op: null, waiting: false
+    };
+  }
+
+  function calcResult(a, b, op) {
+    if (op === '+') return a + b;
+    if (op === '-') return a - b;
+    if (op === '*') return a * b;
+    if (op === '/') return b === 0 ? a : a / b;
+    return b;
+  }
+
+  function calcApply(container, key) {
+    var inp = container.querySelector('#f-amount');
+    if (key === 'ac') {
+      calc = { text: '0', acc: 0, op: null, waiting: false };
+    } else if (key === 'back') {
+      calc.text = calc.text.length > 1 ? calc.text.slice(0, -1) : '0';
+      calc.waiting = false;
+    } else if (key === '.') {
+      if (calc.waiting) calc.text = '0.';
+      else if (calc.text.indexOf('.') < 0) calc.text += '.';
+      calc.waiting = false;
+    } else if (/[0-9]/.test(key)) {
+      if (calc.waiting || calc.text === '0') calc.text = key;
+      else calc.text += key;
+      calc.waiting = false;
+    } else if (['+', '-', '*', '/'].indexOf(key) >= 0) {
+      var cur = Number(calc.text) || 0;
+      if (calc.op && !calc.waiting) calc.acc = calcResult(calc.acc, cur, calc.op);
+      else if (!calc.op) calc.acc = cur;
+      calc.op = key;
+      calc.text = String(Math.round(calc.acc * 100) / 100);
+      calc.waiting = true;
+    }
+    if (inp) inp.value = calc.text;
+  }
 
   function emptyDraft() {
     return {
@@ -77,6 +133,8 @@
     saving = false;
     editingId = editId || null;
     catDelMode = false;
+    catExpanded = false;
+    aiSuggest = null;
     if (editId) {
       var t = App.store.getState().transactions.find(function (x) { return x.id === editId; });
       draft = Object.assign(emptyDraft(), {}, t);
@@ -86,6 +144,7 @@
       draft.accountId = accs.length ? accs[0].id : null;
       draft.toAccountId = accs.length > 1 ? accs[1].id : null;
     }
+    resetCalcFromDraft();
     currentSheet = App.ui.sheet(editId ? '编辑流水' : '记一笔', '<div id="record-body"></div>', function (body) {
       renderBody(body);
     }, function () {
@@ -142,13 +201,24 @@
 
     if (d.type === 'expense' || d.type === 'income') {
       var kind = d.type;
+      var majorList = majors(kind);
+      var shown = catExpanded ? majorList : majorList.slice(0, 12);
       h += '<div class="sec-label"><span>选择分类</span>' +
         '<button class="icon-btn' + (catDelMode ? ' active' : '') + '" id="cat-del-mode" title="删除分类">' + (catDelMode ? '完成' : '−') + '</button></div>';
-      h += '<div class="cat-grid">' + majors(kind).map(function (c) {
+      if (aiSuggest && !d.categoryId && !catDelMode) {
+        var sg = App.store.categoryById(aiSuggest.categoryId);
+        h += '<button class="rec-ai-suggest" data-ai-cat="1">AI 建议：' +
+          App.util.escapeHtml((sg && sg.name) || '未分类') + ' · 点击采用</button>';
+      }
+      h += '<div class="cat-grid">' + shown.map(function (c, i) {
         return '<button class="cat-item' + (d.categoryId === c.id ? ' active' : '') + '" data-cat="' + c.id + '">' +
-          App.util.escapeHtml(c.name) +
+          '<span class="cat-icon" data-icon="' + App.util.escapeHtml(catIcon(c, i)) + '" style="background:' + catColor(i) + '"></span>' +
+          '<span class="cat-label">' + App.util.escapeHtml(c.name) + '</span>' +
           (catDelMode ? '<span class="cat-x" data-delcat="' + c.id + '">×</span>' : '') + '</button>';
       }).join('') + (catDelMode ? '' : '<button class="cat-item cat-add" data-addcat="1" title="新增大分类">+</button>') + '</div>';
+      if (majorList.length > 12 && !catDelMode) {
+        h += '<button class="cat-more" id="cat-more">' + (catExpanded ? '收起分类' : '展开全部分类') + '</button>';
+      }
       if (d.categoryId) {
         h += '<div class="sec-label">小分类</div><div class="sub-grid">' + subs(d.categoryId).map(function (s) {
           return '<button class="sub-item' + (d.subCategoryId === s.id ? ' active' : '') + '" data-sub="' + s.id + '">' +
@@ -161,6 +231,13 @@
     if (d.type === 'transfer') {
       h += accountTiles('转出账户', d.accountId, 'accountId');
       h += accountTiles('转入账户', d.toAccountId, 'toAccountId');
+      h += '<label class="field"><span>转出人</span><input id="f-from-party" value="' +
+        App.util.escapeHtml(d.fromParty || '') + '" placeholder="选填"></label>' +
+        '<label class="field"><span>转入人</span><input id="f-to-party" value="' +
+        App.util.escapeHtml(d.toParty || '') + '" placeholder="选填"></label>';
+      h += '<div class="rec-chip-row">' +
+        '<button class="rec-chip" data-picker="accountId">选择转出账户</button>' +
+        '<button class="rec-chip" data-picker="toAccountId">选择转入账户</button></div>';
     } else if (d.type === 'loan') {
       h += '<div class="sec-label">方向</div><div class="seg">' +
         '<button class="' + (d.loanDirection === 'lend' ? 'active' : '') + '" data-dir="lend">借出去（别人欠我）</button>' +
@@ -190,16 +267,33 @@
       h += accountTiles(d.type === 'expense' ? '支出账户' : '收入账户', d.accountId, 'accountId');
     }
 
-    h += '<label class="field"><span>金额（元）</span><input id="f-amount" type="number" step="0.01" min="0" value="' +
-      (d.amount ? App.util.toYuan(d.amount).toFixed(2) : '') + '" placeholder="0.00"></label>';
-    h += '<label class="field"><span>日期</span><input id="f-date" type="date" value="' + d.date + '"></label>';
-    h += '<label class="field"><span>备注</span><input id="f-note" value="' + App.util.escapeHtml(d.note) + '" placeholder="选填"></label>';
+    if (d.type !== 'transfer') {
+      var selName = (App.store.accountById(d.accountId) || {}).name || '选择账户';
+      h += '<div class="rec-chip-row"><button class="rec-chip" data-picker="accountId">' +
+        App.util.escapeHtml(selName) + '</button></div>';
+    }
+
+    h += '<div class="rec-amount-row"><span class="rec-cur">CNY</span>' +
+      '<input id="f-amount" type="text" inputmode="decimal" value="' + App.util.escapeHtml(calc.text) + '" placeholder="0.00">' +
+      '<label class="rec-date-chip">今天 <input id="f-date" type="date" value="' + d.date + '"></label></div>';
+    h += '<label class="field rec-note"><span>备注</span><input id="f-note" value="' + App.util.escapeHtml(d.note) + '" placeholder="选填"></label>';
     h += '<div class="rec-tools">' +
       '<button id="f-ai">AI 记账</button><button id="f-photo">拍照 / OCR</button>' +
       '<button id="f-recurring">' + (d.recurring ? '周期：' + App.util.escapeHtml(recurringLabel(d.recurring)) : '设置周期入账') + '</button></div>';
     if (d.photo) h += '<div class="photo-preview">已附加凭证图片</div>';
-    // 不再放「保存」按钮：关掉这一页就等于保存，填了金额就走，少一步点击
-    h += '<div class="rec-footer"><div class="tx-sub" style="text-align:center">点右上角 × 退出即自动保存</div></div>';
+
+    var keys = [
+      ['7', '7'], ['8', '8'], ['9', '9'], ['⌫', 'back'],
+      ['4', '4'], ['5', '5'], ['6', '6'], ['+', '+'],
+      ['1', '1'], ['2', '2'], ['3', '3'], ['−', '-'],
+      ['AC', 'ac'], ['0', '0'], ['.', '.'], ['×', '*'],
+      ['÷', '/'], ['完成', 'done']
+    ];
+    h += '<div class="rec-keypad">' + keys.map(function (k) {
+      return '<button class="rec-key' + (k[1] === 'done' ? ' done' : '') + '" data-key="' + k[1] + '">' + k[0] + '</button>';
+    }).join('') + '</div>';
+    // 保留「点 × 退出即自动保存」的提示，同时说明键盘上的「完成」也会保存
+    h += '<div class="rec-footer"><div class="tx-sub" style="text-align:center">点「完成」或右上角 × 退出即自动保存</div></div>';
 
     container.innerHTML = h;
     bindFields(container);
@@ -223,7 +317,61 @@
     draft.subCategoryId = p.subCategoryId || null;
     draft.date = p.date || draft.date;
     draft.note = p.note || draft.note;
+    resetCalcFromDraft();
     if (body) renderBody(body);
+  }
+
+  // 账户选择弹层：搜索 + 最近使用在前，选中后回填草稿
+  function openAccountPicker(field, container) {
+    var list = orderedAccounts();
+    function rowHtml(a) {
+      return '<button class="acc-pick-row' + (draft[field] === a.id ? ' active' : '') + '" data-pick-account="' + a.id + '">' +
+        '<span class="acc-icon" data-icon="' + (a.type === 'bank' ? '银' : (a.type === 'ewallet' ? '包' : '¥')) + '"></span>' +
+        '<span class="acc-pick-info"><span>' + App.util.escapeHtml(a.name) + '</span>' +
+        '<span class="tx-sub">' + a.currency + (a.cardTail ? ' · 尾号 ' + a.cardTail : '') + '</span></span>' +
+        '<span class="acc-pick-bal' + (Number(a.balance) < 0 ? ' expense' : '') + '">' +
+          App.util.fmtMoney(a.balance, { currency: a.currency }) + '</span></button>';
+    }
+    var html = '<div class="acc-picker">' +
+      '<input id="acc-search" placeholder="搜索账户名称">' +
+      '<button class="acc-pick-row none" data-pick-account="">不选择账户</button>' +
+      '<div class="acc-pick-list">' + list.map(rowHtml).join('') + '</div></div>';
+    var mask = App.ui.sheet(field === 'toAccountId' ? '选择转入账户' : '选择账户', html, function (body, m) {
+      function filter() {
+        var q = body.querySelector('#acc-search').value.trim().toLowerCase();
+        body.querySelectorAll('.acc-pick-row[data-pick-account]').forEach(function (row) {
+          if (row.classList.contains('none')) return;
+          var a = App.store.accountById(row.getAttribute('data-pick-account'));
+          row.style.display = !q || (a && a.name.toLowerCase().indexOf(q) >= 0) ? '' : 'none';
+        });
+      }
+      body.querySelector('#acc-search').oninput = filter;
+      body.querySelectorAll('[data-pick-account]').forEach(function (row) {
+        row.onclick = function () {
+          syncDraftFrom(container);
+          draft[field] = row.getAttribute('data-pick-account') || null;
+          m.remove();
+          renderFields(container);
+        };
+      });
+    });
+    return mask;
+  }
+
+  function syncDraftFrom(container) {
+    var amountEl = container.querySelector('#f-amount');
+    if (amountEl) {
+      draft.amount = App.util.toCents(amountEl.value);
+      calc.text = amountEl.value || '0';
+    }
+    var dateEl = container.querySelector('#f-date');
+    if (dateEl) draft.date = dateEl.value;
+    var noteEl = container.querySelector('#f-note');
+    if (noteEl) draft.note = noteEl.value;
+    var fromParty = container.querySelector('#f-from-party');
+    if (fromParty) draft.fromParty = fromParty.value;
+    var toParty = container.querySelector('#f-to-party');
+    if (toParty) draft.toParty = toParty.value;
   }
 
   function bindFields(container) {
@@ -231,8 +379,61 @@
     currentBody = container;
     currentSync = sync;
     container.querySelectorAll('[data-cat]').forEach(function (b) {
-      b.onclick = function () { d.categoryId = b.getAttribute('data-cat'); d.subCategoryId = null; renderFields(container); };
+      b.onclick = function () {
+        d.categoryId = b.getAttribute('data-cat'); d.subCategoryId = null; aiSuggest = null; renderFields(container);
+      };
     });
+    var suggestBtn = container.querySelector('[data-ai-cat]');
+    if (suggestBtn) suggestBtn.onclick = function () {
+      d.categoryId = aiSuggest.categoryId;
+      d.subCategoryId = aiSuggest.subCategoryId || null;
+      aiSuggest = null;
+      renderFields(container);
+    };
+    var moreBtn = container.querySelector('#cat-more');
+    if (moreBtn) moreBtn.onclick = function () { catExpanded = !catExpanded; renderFields(container); };
+    container.querySelectorAll('[data-picker]').forEach(function (b) {
+      b.onclick = function () { openAccountPicker(b.getAttribute('data-picker'), container); };
+    });
+    container.querySelectorAll('[data-key]').forEach(function (b) {
+      b.onclick = function () {
+        var key = b.getAttribute('data-key');
+        if (key === 'done') {
+          // 还挂着一个运算符时，先把 7+8 这类算式算出结果再保存
+          if (calc.op && !calc.waiting) {
+            calc.acc = calcResult(calc.acc, Number(calc.text) || 0, calc.op);
+            calc.text = String(Math.round(calc.acc * 100) / 100);
+            calc.op = null;
+            calc.waiting = false;
+            var amountInput = container.querySelector('#f-amount');
+            if (amountInput) amountInput.value = calc.text;
+          }
+          sync();
+          if (!canAutoSave()) return App.ui.toast('请输入金额', 'error');
+          save('done');
+          return;
+        }
+        calcApply(container, key);
+      };
+    });
+    var amountEl = container.querySelector('#f-amount');
+    if (amountEl) amountEl.oninput = function () {
+      calc.text = amountEl.value || '0';
+      calc.acc = 0; calc.op = null; calc.waiting = false;
+    };
+    var noteEl = container.querySelector('#f-note');
+    if (noteEl) noteEl.oninput = function () {
+      d.note = noteEl.value;
+      // 根据备注里的关键词，用本地 AI 词典给出分类图标建议；不擅自改分类，等用户点一下
+      if (!d.categoryId && App.ai && App.ai.parseCategory) {
+        var p = App.ai.parseCategory(d.note, d.type);
+        var next = p && p.categoryId ? p : null;
+        if (JSON.stringify(next) !== JSON.stringify(aiSuggest)) {
+          aiSuggest = next;
+          renderFields(container);
+        }
+      }
+    };
     container.querySelectorAll('[data-sub]').forEach(function (b) {
       b.onclick = function () { d.subCategoryId = b.getAttribute('data-sub'); renderFields(container); };
     });
@@ -283,11 +484,9 @@
       x.onclick = function (e) { e.stopPropagation(); deleteCategory(x.getAttribute('data-delsub'), container); };
     });
     function sync() {
-      d.amount = App.util.toCents(container.querySelector('#f-amount').value);
-      d.date = container.querySelector('#f-date').value;
+      syncDraftFrom(container);
       var tm = container.querySelector('#f-time');
       if (tm) d.time = tm.value;
-      d.note = container.querySelector('#f-note').value;
       var ls = container.querySelector('#f-loan-status');
       if (ls) {
         d.loanAction = ls.value;
@@ -313,6 +512,7 @@
           if (r.amount > 0) {
             if (!d.amount) {
               d.amount = r.amount;
+              resetCalcFromDraft();
               App.ui.toast('OCR 已识别金额 ' + App.util.fmtMoney(r.amount) + '，可修改');
               renderFields(container);
             } else {
