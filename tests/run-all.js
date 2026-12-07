@@ -60,7 +60,8 @@ const tests = [
   'p56-bill-batch.test.js',
   'p57-mine-fold.test.js',
   'p58-accounts-overview.test.js',
-  'p59-record-keypad.test.js'
+  'p59-record-keypad.test.js',
+  'p60-nav-back.test.js'
 ];
 
 let failed = 0;
