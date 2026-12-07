@@ -82,15 +82,15 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     await page.click('[data-type="transfer"]');
     await page.waitForTimeout(100);
     const transfer = await page.evaluate(() => ({
-      grids: document.querySelectorAll('.acc-pick').length,
+      tiles: document.querySelectorAll('.acc-pick .acc-tile').length,
+      rows: Array.prototype.map.call(document.querySelectorAll('.rec-account-row'), e => e.textContent),
       chips: document.querySelectorAll('[data-picker]').length,
-      parties: !!document.querySelector('#f-from-party') && !!document.querySelector('#f-to-party'),
-      labels: Array.prototype.map.call(document.querySelectorAll('.sec-label'), e => e.textContent)
+      parties: !!document.querySelector('#f-from-party') && !!document.querySelector('#f-to-party')
     }));
-    assert.strictEqual(transfer.grids, 2, '转账应有转出/转入两个账户区');
-    assert.strictEqual(transfer.chips, 2, '转账应有两个快捷选择入口');
+    assert.strictEqual(transfer.tiles, 0, '转账不应平铺账户');
+    assert.strictEqual(transfer.chips, 2, '转账应有两个账户选择入口');
+    assert.ok(transfer.rows.some(x => x.includes('转出账户')) && transfer.rows.some(x => x.includes('转入账户')));
     assert.strictEqual(transfer.parties, true, '转账应有转出人/转入人');
-    assert.ok(transfer.labels.some(x => x.includes('转出账户')) && transfer.labels.some(x => x.includes('转入账户')));
 
     assert.deepStrictEqual(errors, [], '不应有 JS 报错：' + errors.join(' | '));
     console.log('P59 记账页数字键盘与分类选择：通过');

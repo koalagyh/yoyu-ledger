@@ -229,15 +229,16 @@
     }
 
     if (d.type === 'transfer') {
-      h += accountTiles('转出账户', d.accountId, 'accountId');
-      h += accountTiles('转入账户', d.toAccountId, 'toAccountId');
+      var fromName = (App.store.accountById(d.accountId) || {}).name || '未选择';
+      var toName = (App.store.accountById(d.toAccountId) || {}).name || '未选择';
+      h += '<button class="rec-account-row" data-picker="accountId">' +
+        '<span>选择转出账户</span><span class="rec-account-value">' + App.util.escapeHtml(fromName) + ' ›</span></button>' +
+        '<button class="rec-account-row" data-picker="toAccountId">' +
+        '<span>选择转入账户</span><span class="rec-account-value">' + App.util.escapeHtml(toName) + ' ›</span></button>';
       h += '<label class="field"><span>转出人</span><input id="f-from-party" value="' +
         App.util.escapeHtml(d.fromParty || '') + '" placeholder="选填"></label>' +
         '<label class="field"><span>转入人</span><input id="f-to-party" value="' +
         App.util.escapeHtml(d.toParty || '') + '" placeholder="选填"></label>';
-      h += '<div class="rec-chip-row">' +
-        '<button class="rec-chip" data-picker="accountId">选择转出账户</button>' +
-        '<button class="rec-chip" data-picker="toAccountId">选择转入账户</button></div>';
     } else if (d.type === 'loan') {
       h += '<div class="sec-label">方向</div><div class="seg">' +
         '<button class="' + (d.loanDirection === 'lend' ? 'active' : '') + '" data-dir="lend">借出去（别人欠我）</button>' +
@@ -263,12 +264,12 @@
         '<option value="settled"' + (action === 'settled' ? ' selected' : '') + '>已结清（全部还款，不用填金额）</option>' +
         '</select></label>' +
         '<div class="tx-sub" style="margin:-4px 0 10px">借出＝本次借的钱；部分结算＝本次还的钱；已结清＝剩余一次还清。</div>';
-    } else {
-      h += accountTiles(d.type === 'expense' ? '支出账户' : '收入账户', d.accountId, 'accountId');
     }
 
-    h += '<div class="rec-amount-row">' +
-      (d.type === 'transfer' ? '' : '<button class="rec-chip" data-picker="accountId">账户</button>') +
+    var accountChip = d.type === 'transfer' ? '' :
+      '<button class="rec-chip rec-account-chip" data-picker="accountId">' +
+        App.util.escapeHtml((App.store.accountById(d.accountId) || {}).name || '选择账户') + '</button>';
+    h += '<div class="rec-amount-row">' + accountChip +
       '<span class="rec-cur">CNY</span>' +
       '<input id="f-amount" type="text" inputmode="decimal" value="' + App.util.escapeHtml(calc.text) + '" placeholder="0.00">' +
       '<label class="rec-date-chip">今天 <input id="f-date" type="date" value="' + d.date + '"></label></div>';

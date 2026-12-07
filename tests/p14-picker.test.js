@@ -1,8 +1,5 @@
 /**
- * 验收 3：账户选择改为平铺卡片 + 最近使用优先
- * - 不再用下拉列表（手机端不好点）
- * - 每个账户显示名称和余额，选中高亮
- * - 记完账后该账户排到最前面
+ * 验收 3：账户不再平铺列出，只留一个选择入口；点开弹层搜索/选择，最近使用优先。
  */
 const assert = require('assert');
 const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
@@ -17,34 +14,39 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     await page.waitForFunction(() => window.__APP_READY__ === true);
 
     await page.evaluate(() => App.pages.add());
-    await page.waitForSelector('.acc-pick .acc-tile');
+    await page.waitForSelector('[data-picker]');
 
-    // 1) 不再是下拉框，而是一格一个账户
+    // 1) 记账页不再列出账户平铺卡片，只有一个所选账户入口
     const shape = await page.evaluate(() => ({
-      select: !!document.querySelector('#f-account'),
       tiles: document.querySelectorAll('.acc-pick .acc-tile').length,
-      accounts: App.store.getState().accounts.filter(a => !a.archived).length,
-      firstName: document.querySelector('.acc-pick .acc-tile .acc-tile-name').textContent,
-      hasBalance: /-?[\d,]+\.\d{2}/.test(document.querySelector('.acc-pick .acc-tile').textContent)
+      label: document.querySelector('[data-picker]').textContent.trim(),
+      hasAmountRow: !!document.querySelector('#f-amount')
     }));
-    assert.strictEqual(shape.select, false, '不应再有账户下拉框');
-    assert.strictEqual(shape.tiles, shape.accounts, '每个账户一个平铺卡片');
-    assert.ok(shape.hasBalance, '卡片上应显示余额');
+    assert.strictEqual(shape.tiles, 0, '记账页不应再平铺列出账户');
+    assert.ok(shape.label.length > 0, '应显示当前选择的账户');
+    assert.strictEqual(shape.hasAmountRow, true, '金额栏应可见');
 
-    // 2) 点卡片切换选中账户
+    // 2) 点入口打开弹层，选第三个账户后回填
+    await page.click('[data-picker]');
+    await page.waitForSelector('.acc-pick-row[data-pick-account]');
     const picked = await page.evaluate(async () => {
-      const tiles = Array.from(document.querySelectorAll('.acc-pick .acc-tile'));
-      const target = tiles[2];
-      const id = target.getAttribute('data-pick');
+      const rows = Array.prototype.slice.call(document.querySelectorAll('.acc-pick-row[data-pick-account]'));
+      const target = rows[2];
+      const id = target.getAttribute('data-pick-account');
       target.click();
       await new Promise(r => setTimeout(r, 100));
-      const active = document.querySelector('.acc-pick .acc-tile.active');
-      return { id, activeId: active ? active.getAttribute('data-pick') : null, draftId: App.pages.record.getDraft().accountId };
+      return {
+        id,
+        label: document.querySelector('[data-picker]').textContent.trim(),
+        draftId: App.pages.record.getDraft().accountId,
+        closed: !document.querySelector('.acc-pick-row[data-pick-account]')
+      };
     });
-    assert.strictEqual(picked.activeId, picked.id, '点击后应高亮所选账户');
+    assert.strictEqual(picked.closed, true, '选完账户应关闭弹层');
     assert.strictEqual(picked.draftId, picked.id, '草稿里的账户应同步更新');
+    assert.ok(picked.label.length > 0, '所选账户应显示在金额栏左侧');
 
-    // 3) 记一笔后，该账户排到最前
+    // 3) 记一笔后，该账户排到弹层最前
     const recent = await page.evaluate(async () => {
       const s = App.store.getState();
       const target = s.accounts[2];
@@ -57,35 +59,39 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
       await new Promise(r => { App.pages.record.saveTx(); setTimeout(r, 400); });
       App.pages.add();
       await new Promise(r => setTimeout(r, 100));
-      const first = document.querySelector('.acc-pick .acc-tile');
+      document.querySelector('[data-picker]').click();
+      await new Promise(r => setTimeout(r, 100));
+      const first = Array.prototype.slice.call(document.querySelectorAll('.acc-pick-row[data-pick-account]'))
+        .find(r => r.getAttribute('data-pick-account'));
       return {
         targetId: target.id,
-        firstId: first.getAttribute('data-pick'),
+        firstId: first.getAttribute('data-pick-account'),
         recentIds: (App.store.getState().settings.recentAccountIds || [])
       };
     });
-    assert.strictEqual(recent.firstId, recent.targetId, '刚用过的账户应排在第一位');
+    assert.strictEqual(recent.firstId, recent.targetId, '刚用过的账户应排在弹层第一位');
     assert.strictEqual(recent.recentIds[0], recent.targetId, '最近使用应记进设置');
 
-    // 4) 转账有两个独立的账户选择区
+    // 4) 转账只有两个选择入口，不再平铺账户
     const transfer = await page.evaluate(async () => {
-      const tab = document.querySelector('[data-type="transfer"]');
-      tab.click();
+      Array.prototype.slice.call(document.querySelectorAll('.sheet-mask')).forEach(m => m.remove());
+      App.pages.add();
       await new Promise(r => setTimeout(r, 100));
-      const grids = Array.from(document.querySelectorAll('.acc-pick'));
+      document.querySelector('[data-type="transfer"]').click();
+      await new Promise(r => setTimeout(r, 100));
       return {
-        count: grids.length,
-        fields: grids.map(g => g.getAttribute('data-field')),
-        label: Array.from(document.querySelectorAll('.sec-label')).map(s => s.textContent.trim())
+        tiles: document.querySelectorAll('.acc-pick .acc-tile').length,
+        rows: Array.prototype.map.call(document.querySelectorAll('.rec-account-row'), e => e.textContent),
+        pickers: document.querySelectorAll('[data-picker]').length
       };
     });
-    assert.strictEqual(transfer.count, 2, '转账应有转出、转入两个选择区');
-    assert.deepStrictEqual(transfer.fields, ['accountId', 'toAccountId'], '两个选择区字段应区分');
-    assert.ok(transfer.label.some(t => t.includes('转出账户')) && transfer.label.some(t => t.includes('转入账户')), '应有转出/转入标签');
+    assert.strictEqual(transfer.tiles, 0, '转账也不应平铺账户');
+    assert.strictEqual(transfer.pickers, 2, '转账应有转出/转入两个选择入口');
+    assert.ok(transfer.rows.some(x => x.includes('转出账户')) && transfer.rows.some(x => x.includes('转入账户')));
 
     assert.deepStrictEqual(errors, [], '不应有异常: ' + errors.join(','));
     await ctx.close();
-    console.log('P14 账户平铺选择测试通过');
+    console.log('P14 账户选择弹层测试通过');
     process.exit(0);
   } catch (e) {
     try { await ctx.close(); } catch (_) { }
