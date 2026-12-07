@@ -165,6 +165,21 @@ async function seedOne(page) {
       assert.strictEqual(touchSwipe.delVisible, true, '触屏每行也应有删除按钮');
       assert.strictEqual(touchSwipe.open, true, '触屏左滑后应保持滑开：' + JSON.stringify(touchSwipe));
       assert.ok(/pan-y/.test(touchSwipe.touchAction), '滑动容器应声明 touch-action: pan-y');
+
+      // 真机 WebView 点红色按钮不派发 click，必须在 pointerup 上就能删除
+      const delBox = await touchPage.locator('.tx-del').boundingBox();
+      assert.ok(delBox, '删除按钮应有可点击区域');
+      const dx = Math.round(delBox.x + delBox.width / 2);
+      const dy = Math.round(delBox.y + delBox.height / 2);
+      await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: dx, y: dy }] });
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await touchPage.waitForSelector('.modal-mask', { timeout: 3000 });
+      const confirmText = await touchPage.textContent('.modal-msg');
+      assert.ok(confirmText.includes('无法恢复'), '触屏点删除应弹确认框：' + confirmText);
+      await touchPage.click('.modal-actions [data-yes]');
+      await touchPage.waitForFunction(() =>
+        !App.store.getState().transactions.find(t => t.id === 'tx_gesture_1'), { timeout: 5000 });
+
       assert.deepStrictEqual(touchErrors, [], '触屏页面不应有 JS 报错：' + touchErrors.join(' | '));
     } finally {
       await touchCtx.close();

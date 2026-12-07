@@ -134,6 +134,7 @@
   var press = null;          // 当前按下的这一行
   var openWrap = null;       // 当前滑开的行，同一时间只允许一行
   var suppressClickUntil = 0; // 长按/滑动结束后抑制紧随其后的 click
+  var suppressDeleteClickUntil = 0; // 触屏直接在 pointerup 删除，别再被随后的 click 触发一次
 
   function closeSwipe() {
     if (!openWrap) return;
@@ -249,6 +250,16 @@
     view.addEventListener('pointerup', endPress);
     view.addEventListener('pointercancel', endPress);
     view.addEventListener('pointerleave', endPress);
+
+    // Android WebView 里触屏点红色删除按钮只发 pointerdown/up、不发 click，
+    // 所以触屏直接在 pointerup 上处理；鼠标仍走下面的 click，互不重复。
+    view.addEventListener('pointerup', function (e) {
+      var del = e.target.closest('.tx-del');
+      if (!del || e.pointerType !== 'touch') return;
+      e.preventDefault();
+      suppressDeleteClickUntil = Date.now() + 700;
+      deleteTx(del.getAttribute('data-del'));
+    });
   }
 
   App.pages.home = function (view, params) {
@@ -317,6 +328,7 @@
       var del = e.target.closest('.tx-del');
       if (del) {
         e.stopPropagation();
+        if (Date.now() < suppressDeleteClickUntil) return;
         deleteTx(del.getAttribute('data-del'));
         return;
       }
