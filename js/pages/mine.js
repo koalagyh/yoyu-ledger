@@ -81,6 +81,37 @@
           '<button class="link-btn" id="legal-terms">用户协议</button>' +
         '</div></div>';
 
+    // 每张卡片统一加「显示全部」：默认正文最多两行，点开再完整展示。
+    // 用 DOM 包一层，accountCard 等返回整块 HTML 的地方也不用各改一遍。
+    Array.prototype.forEach.call(view.children, function (card) {
+      if (!card.classList || !card.classList.contains('card')) return;
+      var h3 = card.querySelector('h3');
+      var title = h3 ? h3.innerHTML : '';
+      if (h3) h3.remove();
+      var body = document.createElement('div');
+      body.className = 'mine-card-body';
+      while (card.firstChild) body.appendChild(card.firstChild);
+      var head = document.createElement('div');
+      head.className = 'mine-card-head';
+      head.innerHTML = '<h3>' + title + '</h3>' +
+        '<button class="mine-more" data-mine-more>显示全部</button>';
+      card.classList.add('mine-card');
+      card.appendChild(head);
+      card.appendChild(body);
+    });
+
+    if (view.getAttribute('data-mine-fold') !== '1') {
+      view.setAttribute('data-mine-fold', '1');
+      view.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-mine-more]');
+        if (!btn) return;
+        e.stopPropagation();
+        var card = btn.closest('.mine-card');
+        var expanded = card.classList.toggle('expanded');
+        btn.textContent = expanded ? '收起' : '显示全部';
+      });
+    }
+
     view.querySelectorAll('[data-toggle]').forEach(function (b) {
       b.onclick = async function (e) {
         e.stopPropagation();
