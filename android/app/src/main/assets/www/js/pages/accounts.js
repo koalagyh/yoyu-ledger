@@ -4,9 +4,53 @@
 
   function types() { return App.store.accountTypes(); }
 
+  var privacyHidden = false;
+  var collapsedGroups = {};
+  var TYPE_ICON = { cash: '¥', bank: '银', ewallet: '包', liability: '欠', loan: '借', investment: '投' };
+
   function typeName(id) {
     var t = types().find(function (x) { return x.id === id; });
     return t ? t.name : '其他';
+  }
+
+  function typeIcon(id) { return TYPE_ICON[id] || '账'; }
+
+  function shownMoney(cents, opts) {
+    return privacyHidden ? '••••' : App.util.fmtMoney(cents, opts);
+  }
+
+  var EYE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8">' +
+    '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/>' +
+    '<circle cx="12" cy="12" r="2.8"/></svg>';
+
+  function accountRows(group) {
+    return group.map(function (a) {
+      var sub = a.currency + (a.currency !== 'CNY' ? ' ≈ ' + shownMoney(a.balance * App.store.rateOf(a.currency)) : '');
+      if (a.type === 'liability') sub = '欠款 · ' + sub;
+      if (a.cardTail) sub = sub + ' · 尾号 ' + a.cardTail;
+      var tag = '';
+      if (App.store.getVisibleLedgerIds().length > 1) {
+        var lg = App.store.getState().ledgers.find(function (x) { return x.id === a.ledgerId; });
+        if (lg) tag = ' <span class="ledger-tag">' + App.util.escapeHtml(lg.name) + '</span>';
+      }
+      return '<div class="acc-row" data-acc="' + a.id + '">' +
+        '<span class="acc-icon">' + typeIcon(a.type) + '</span>' +
+        '<div class="acc-info"><div class="acc-name">' +
+          (privacyHidden ? '已隐藏' : App.util.escapeHtml(a.name)) + '</div>' +
+          '<div class="tx-sub">' + (privacyHidden ? '••••' : App.util.escapeHtml(sub)) + tag + '</div></div>' +
+        '<div class="acc-balance' + (Number(a.balance) < 0 ? ' expense' : '') + '">' +
+          shownMoney(a.balance, { currency: a.currency }) + '</div></div>';
+    }).join('');
+  }
+
+  function groupCard(id, name, group) {
+    var open = !collapsedGroups[id];
+    return '<div class="card acc-group"><button class="acc-group-head group-title" data-group-toggle="' + id + '">' +
+      '<span class="acc-group-icon">' + typeIcon(id) + '</span>' +
+      '<span class="acc-group-name">' + App.util.escapeHtml(name) + '</span>' +
+      '<span class="muted">' + (privacyHidden ? '•' : group.length) + '</span>' +
+      '<span class="acc-chevron">' + (open ? '▾' : '▸') + '</span></button>' +
+      (open ? '<div class="acc-group-body">' + accountRows(group) + '</div>' : '') + '</div>';
   }
 
   function render() {
@@ -17,13 +61,19 @@
     var groups = {};
     accs.forEach(function (a) { (groups[a.type] = groups[a.type] || []).push(a); });
 
-    var html = '<div class="card totals">' +
-      '<div class="tot-item"><span class="muted">总资产</span><div class="big">' + App.util.fmtMoney(totals.asset) + '</div></div>' +
-      '<div class="tot-item"><span class="muted">总负债</span><div class="big">' + App.util.fmtMoney(totals.liability) + '</div></div>' +
-      '<div class="tot-item"><span class="muted">净资产</span><div class="big ' + (totals.net >= 0 ? 'income' : 'expense') + '">' + App.util.fmtMoney(totals.net) + '</div></div>' +
-      '<div class="tot-item"><span class="muted">借款</span><div class="big loan" title="借出：别人欠我；借入：我欠别人。借款不计入总资产">' +
-        (totals.loanNet >= 0 ? '+' : '') + App.util.fmtMoney(totals.loanNet) + '</div>' +
-        '<div class="tx-sub">借 ' + App.util.fmtMoney(totals.lendTotal) + ' / 贷 ' + App.util.fmtMoney(totals.borrowTotal) + '</div></div>' +
+    var netCls = totals.net >= 0 ? 'income' : 'expense';
+    var html = '<div class="card net-card">' +
+      '<div class="net-head"><span class="muted">净资产</span>' +
+        '<button class="privacy-eye' + (privacyHidden ? ' hidden' : '') + '" data-privacy-eye aria-label="' +
+          (privacyHidden ? '显示资产' : '隐藏资产') + '">' + EYE_SVG + '</button></div>' +
+      '<div class="net-value ' + netCls + '">' + shownMoney(totals.net) +
+        '<span class="net-currency">CNY</span></div>' +
+      '<div class="net-sub"><span>总资产 <b>' + shownMoney(totals.asset) + '</b></span>' +
+        '<span>总负债 <b>' + shownMoney(totals.liability) + '</b></span></div>' +
+      '<div class="loan-line" title="借出：别人欠我；借入：我欠别人。借款不计入总资产">借款 ' +
+        (privacyHidden ? '••••' : (totals.loanNet >= 0 ? '+' : '') + App.util.fmtMoney(totals.loanNet)) +
+        ' · 借 ' + (privacyHidden ? '••••' : App.util.fmtMoney(totals.lendTotal)) +
+        ' / 贷 ' + (privacyHidden ? '••••' : App.util.fmtMoney(totals.borrowTotal)) + '</div>' +
       '</div>' +
       '<div class="row" style="margin-bottom:10px"><h3>账户</h3><button class="link-btn" id="add-account">+ 新增账户</button></div>' +
       '<div class="tx-sub" style="margin:-6px 0 10px">点账户或余额可直接修改，用于人工核对</div>';
@@ -31,34 +81,11 @@
     var list = types();
     list.forEach(function (t) {
       var group = groups[t.id];
-      if (!group || !group.length) return;
-      html += '<div class="card"><div class="group-title">' + App.util.escapeHtml(t.name) + ' <span class="muted">' + group.length + '</span></div>';
-      group.forEach(function (a) {
-        var sub = a.currency + (a.currency !== 'CNY' ? ' ≈ ' + App.util.fmtMoney(a.balance * App.store.rateOf(a.currency)) : '');
-        if (a.type === 'liability') sub = '欠款 · ' + sub;
-        if (a.cardTail) sub = sub + ' · 尾号 ' + a.cardTail;
-        var tag = '';
-        if (App.store.getVisibleLedgerIds().length > 1) {
-          var lg = App.store.getState().ledgers.find(function (x) { return x.id === a.ledgerId; });
-          if (lg) tag = ' <span class="ledger-tag">' + App.util.escapeHtml(lg.name) + '</span>';
-        }
-        html += '<div class="acc-row" data-acc="' + a.id + '"><div><div>' + App.util.escapeHtml(a.name) + '</div>' +
-          '<div class="tx-sub">' + App.util.escapeHtml(sub) + tag + '</div></div>' +
-          '<div class="acc-balance' + (Number(a.balance) < 0 ? ' expense' : '') + '">' + App.util.fmtMoney(a.balance, { currency: a.currency }) + '</div></div>';
-      });
-      html += '</div>';
+      if (group && group.length) html += groupCard(t.id, t.name, group);
     });
     // 类型被删掉但账户还在的，兜底归到「其他」
     var orphan = Object.keys(groups).filter(function (k) { return !list.some(function (t) { return t.id === k; }); });
-    orphan.forEach(function (k) {
-      html += '<div class="card"><div class="group-title">其他 <span class="muted">' + groups[k].length + '</span></div>';
-      groups[k].forEach(function (a) {
-        html += '<div class="acc-row" data-acc="' + a.id + '"><div><div>' + App.util.escapeHtml(a.name) + '</div>' +
-          '<div class="tx-sub">' + a.currency + '</div></div>' +
-          '<div class="acc-balance">' + App.util.fmtMoney(a.balance, { currency: a.currency }) + '</div></div>';
-      });
-      html += '</div>';
-    });
+    orphan.forEach(function (k) { html += groupCard(k, '其他', groups[k]); });
 
     html += '<div class="card"><button class="btn-ghost" id="manage-rates" style="width:100%">汇率管理</button>' +
       '<button class="btn-ghost" id="manage-types" style="width:100%;margin-top:8px">账户类型管理</button></div>';
@@ -67,6 +94,24 @@
 
   App.pages.accounts = function (view) {
     view.innerHTML = render();
+    // 小眼睛和分组折叠只在 view 上绑一次；router 只清空 innerHTML，view 本身会复用
+    if (view.getAttribute('data-acc-ui') !== '1') {
+      view.setAttribute('data-acc-ui', '1');
+      view.addEventListener('click', function (e) {
+        var eye = e.target.closest('[data-privacy-eye]');
+        if (eye) {
+          privacyHidden = !privacyHidden;
+          App.router.go('accounts');
+          return;
+        }
+        var group = e.target.closest('[data-group-toggle]');
+        if (group) {
+          var id = group.getAttribute('data-group-toggle');
+          collapsedGroups[id] = !collapsedGroups[id];
+          App.router.go('accounts');
+        }
+      });
+    }
     // 注意：不能直接把 openAccountSheet 当 onclick，否则会把点击事件当成账户对象传进去
     view.querySelector('#add-account').onclick = function () { openAccountSheet(); };
     view.querySelector('#manage-rates').onclick = openRates;

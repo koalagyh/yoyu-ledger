@@ -202,7 +202,7 @@
     if (d.type === 'expense' || d.type === 'income') {
       var kind = d.type;
       var majorList = majors(kind);
-      var shown = catExpanded ? majorList : majorList.slice(0, 12);
+      var shown = catExpanded ? majorList : majorList.slice(0, 8);
       h += '<div class="sec-label"><span>选择分类</span>' +
         '<button class="icon-btn' + (catDelMode ? ' active' : '') + '" id="cat-del-mode" title="删除分类">' + (catDelMode ? '完成' : '−') + '</button></div>';
       if (aiSuggest && !d.categoryId && !catDelMode) {
@@ -216,7 +216,7 @@
           '<span class="cat-label">' + App.util.escapeHtml(c.name) + '</span>' +
           (catDelMode ? '<span class="cat-x" data-delcat="' + c.id + '">×</span>' : '') + '</button>';
       }).join('') + (catDelMode ? '' : '<button class="cat-item cat-add" data-addcat="1" title="新增大分类">+</button>') + '</div>';
-      if (majorList.length > 12 && !catDelMode) {
+      if (majorList.length > 8 && !catDelMode) {
         h += '<button class="cat-more" id="cat-more">' + (catExpanded ? '收起分类' : '展开全部分类') + '</button>';
       }
       if (d.categoryId) {
@@ -267,13 +267,9 @@
       h += accountTiles(d.type === 'expense' ? '支出账户' : '收入账户', d.accountId, 'accountId');
     }
 
-    if (d.type !== 'transfer') {
-      var selName = (App.store.accountById(d.accountId) || {}).name || '选择账户';
-      h += '<div class="rec-chip-row"><button class="rec-chip" data-picker="accountId">' +
-        App.util.escapeHtml(selName) + '</button></div>';
-    }
-
-    h += '<div class="rec-amount-row"><span class="rec-cur">CNY</span>' +
+    h += '<div class="rec-amount-row">' +
+      (d.type === 'transfer' ? '' : '<button class="rec-chip" data-picker="accountId">账户</button>') +
+      '<span class="rec-cur">CNY</span>' +
       '<input id="f-amount" type="text" inputmode="decimal" value="' + App.util.escapeHtml(calc.text) + '" placeholder="0.00">' +
       '<label class="rec-date-chip">今天 <input id="f-date" type="date" value="' + d.date + '"></label></div>';
     h += '<label class="field rec-note"><span>备注</span><input id="f-note" value="' + App.util.escapeHtml(d.note) + '" placeholder="选填"></label>';
@@ -464,7 +460,7 @@
         App.store.save('categories', {
           id: App.util.uid(), ledgerId: App.store.getVisibleLedgerIds()[0], kind: draft.type,
           parentId: null, name: name, icon: '', sort: nextSort(draft.type, null), builtin: false
-        }).then(function () { renderFields(container); });
+        }).then(function () { catExpanded = true; renderFields(container); });
       });
     };
     var addSub = container.querySelector('[data-addsubcat]');

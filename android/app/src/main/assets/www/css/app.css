@@ -28,6 +28,13 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "M
 .nav-item.active { color: var(--accent); font-weight: 600; }
 .nav-add { font-size: 26px; color: var(--accent); font-weight: 400; line-height: 1; }
 .card { background: var(--card); border-radius: 10px; padding: 14px; margin-bottom: 12px; border: 1px solid var(--border); }
+/* 「我的」卡片：正文默认只留两行，右上角小字展开/收起 */
+.mine-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mine-card-head h3 { margin: 0; min-width: 0; font-size: 16px; }
+.mine-more { flex: none; border: 0; background: transparent; color: var(--accent); font-size: 11px; padding: 2px 0; cursor: pointer; }
+.mine-card-body { position: relative; max-height: 40px; overflow: hidden; }
+.mine-card.expanded .mine-card-body { max-height: none; }
+.mine-card:not(.expanded) .mine-card-body::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 14px; background: linear-gradient(180deg, rgba(0,0,0,0), var(--card)); pointer-events: none; }
 .row { display: flex; align-items: center; justify-content: space-between; }
 .muted { color: var(--muted-text); }
 .income { color: var(--income); }
@@ -103,8 +110,8 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .seg { display: flex; gap: 8px; margin-bottom: 12px; }
 .seg button { flex: 1; padding: 8px 4px; font-size: 12px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; cursor: pointer; }
 .seg button.active { background: #e0e7ff; border-color: var(--accent); color: var(--accent); }
-.acc-pick { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.acc-tile { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 9px 10px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; cursor: pointer; }
+.acc-pick { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.acc-tile { flex: none; width: 128px; display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 8px 10px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; cursor: pointer; }
 .acc-tile.active { border-color: var(--accent); background: #e0e7ff; }
 .acc-tile-name { font-size: 13px; color: var(--text); }
 .acc-tile.active .acc-tile-name { color: var(--accent); }
@@ -112,6 +119,34 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .acc-tile-bal.expense { color: var(--expense); }
 .rec-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
 .rec-tools button { flex: 1; min-width: 90px; padding: 8px; font-size: 12px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; cursor: pointer; }
+/* 记账页：图标分类 + 内置数字键盘 */
+.cat-item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; }
+.cat-icon { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; font-size: 13px; font-weight: 500; }
+.cat-icon::before { content: attr(data-icon); }
+.cat-label { font-size: 12px; }
+.cat-more { display: block; width: 100%; margin-top: 8px; border: 0; background: transparent; color: var(--accent); font-size: 12px; cursor: pointer; }
+.rec-ai-suggest { display: block; width: 100%; margin-bottom: 8px; padding: 7px 10px; border: 1px dashed var(--accent); border-radius: 8px; background: #e0e7ff; color: var(--accent); font-size: 12px; text-align: left; cursor: pointer; }
+.rec-chip-row { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px; }
+.rec-chip { flex: none; border: 1px solid var(--border); background: var(--bg); color: var(--muted-text); border-radius: 999px; padding: 6px 12px; font-size: 12px; cursor: pointer; }
+.rec-amount-row { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; }
+.rec-cur { font-size: 13px; color: var(--muted-text); }
+#f-amount { flex: 1; min-width: 0; border: 0; outline: 0; font-size: 28px; font-weight: 600; color: var(--text); background: transparent; }
+.rec-date-chip { flex: none; font-size: 11px; color: var(--muted-text); background: var(--bg); border-radius: 8px; padding: 5px 7px; }
+.rec-date-chip input { width: 108px; border: 0; background: transparent; font-size: 11px; color: var(--muted-text); }
+.rec-note { margin-bottom: 8px; }
+.rec-keypad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; position: sticky; bottom: 0; background: var(--card); padding: 8px 0 4px; }
+#record-body { padding-bottom: 220px; }
+.rec-key { min-height: 42px; border: 0; border-radius: 10px; background: var(--bg); color: var(--text); font-size: 18px; cursor: pointer; }
+.rec-key.done { background: var(--accent); color: #fff; font-size: 15px; }
+.acc-picker { padding-bottom: 10px; }
+.acc-picker #acc-search { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 9px; margin-bottom: 10px; background: var(--card); color: var(--text); }
+.acc-pick-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); margin-bottom: 8px; text-align: left; cursor: pointer; }
+.acc-pick-row.active { border-color: var(--accent); background: #e0e7ff; }
+.acc-pick-row .acc-icon::before { content: attr(data-icon); }
+.acc-pick-info { flex: 1; min-width: 0; }
+.acc-pick-bal { font-size: 13px; font-weight: 600; }
+.acc-pick-bal.expense { color: var(--expense); }
+.acc-pick-row.none { justify-content: center; color: var(--muted-text); font-size: 13px; }
 .photo-preview { font-size: 12px; color: var(--income); margin-bottom: 10px; }
 .link-btn { background: none; border: 0; color: var(--accent); font-size: 12px; cursor: pointer; }
 .cat-manage-row { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
@@ -133,6 +168,25 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .acc-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
 .acc-row:last-child { border-bottom: 0; }
 .acc-balance { font-weight: 600; font-size: 14px; }
+/* 账户页：净资产卡片 + 分组折叠 */
+.net-head { display: flex; align-items: center; justify-content: space-between; }
+.privacy-eye { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--bg); color: var(--muted-text); cursor: pointer; }
+.privacy-eye.hidden { color: var(--accent); }
+.net-value { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; font-size: 28px; line-height: 1.2; font-weight: 600; }
+.net-currency { font-size: 11px; font-weight: 500; padding: 2px 7px; border-radius: 6px; background: var(--secondary); color: var(--muted-text); }
+.net-sub { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 8px; font-size: 12px; color: var(--muted-text); }
+.net-sub b { font-weight: 500; color: var(--foreground); }
+.loan-line { margin-top: 6px; font-size: 11px; color: var(--muted-text); }
+.acc-group-head { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 0; margin-bottom: 8px; cursor: pointer; text-align: left; color: var(--foreground); }
+.acc-group-head.group-title { margin-bottom: 8px; }
+.acc-group-icon, .acc-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--secondary); color: var(--accent); }
+.acc-group-icon { width: 20px; height: 20px; font-size: 11px; }
+.acc-icon { width: 32px; height: 32px; font-size: 13px; }
+.acc-group-name { flex: 1; }
+.acc-chevron { color: var(--muted-text); font-size: 12px; }
+.acc-row { gap: 10px; }
+.acc-info { flex: 1; min-width: 0; }
+.acc-name { font-size: 14px; }
 .rate-row { display: flex; align-items: center; gap: 8px; }
 .rate-row .field { flex: 1; }
 .rate-row .link-btn { flex: 0 0 auto; padding-bottom: 12px; }
