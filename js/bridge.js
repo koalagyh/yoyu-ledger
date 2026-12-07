@@ -72,6 +72,13 @@
     }
   }
 
+  // APK 里退出应用；浏览器里没有原生接口，返回 false 由调用方决定提示
+  function exitApp() {
+    var api = nativeApi();
+    if (!api || typeof api.exitApp !== 'function') return false;
+    try { api.exitApp(); return true; } catch (e) { return false; }
+  }
+
   function notificationAccessGranted() {
     var api = nativeApi();
     if (!api || typeof api.isNotificationAccessGranted !== 'function') return null;
@@ -174,6 +181,6 @@
     });
   }
 
-  App.bridge = { isNative, requestNotificationPermission, notificationAccessGranted,
+  App.bridge = { isNative, requestNotificationPermission, notificationAccessGranted, exitApp,
     onPaymentNotification, ocrImage, saveFile, blobToBase64, nativeApi };
 })(window.App = window.App || {});

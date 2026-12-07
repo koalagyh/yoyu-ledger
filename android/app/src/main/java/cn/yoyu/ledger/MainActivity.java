@@ -2,7 +2,9 @@ package cn.yoyu.ledger;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -302,10 +304,32 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && web != null && web.canGoBack()) {
-            web.goBack();
+        // 系统返回键/手势先交给页面：关弹层，非首页回首页；首页再询问是否退出
+        if (keyCode == KeyEvent.KEYCODE_BACK && web != null) {
+            web.evaluateJavascript(
+                    "(function(){try{return window.App&&App.nav&&App.nav.back?App.nav.back():false;}catch(e){return false;}})()",
+                    new ValueCallback<String>() {
+                        @Override
+                        public void onReceiveValue(String value) {
+                            if (value == null || !value.contains("true")) showExitConfirm();
+                        }
+                    });
             return true;
         }
         return super.onKeyDown(keyCode, event);
+    }
+
+    private void showExitConfirm() {
+        new AlertDialog.Builder(this)
+                .setTitle("退出有余")
+                .setMessage("确定退出应用？")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("退出", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        finishAffinity();
+                    }
+                })
+                .show();
     }
 }

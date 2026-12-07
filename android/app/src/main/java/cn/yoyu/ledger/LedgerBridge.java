@@ -41,6 +41,17 @@ public class LedgerBridge {
         return BuildConfig.VERSION_NAME;
     }
 
+    /** 退出应用：由 JS 在首页连续两次同方向横滑并确认后调用 */
+    @JavascriptInterface
+    public void exitApp() {
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.finishAffinity();
+            }
+        });
+    }
+
     @JavascriptInterface
     public boolean isNative() {
         return true;
