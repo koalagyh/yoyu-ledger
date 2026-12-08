@@ -132,14 +132,13 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     assert.strictEqual(direct.source, 'auto', '直接入账仍应标记自动来源');
     assert.strictEqual(direct.balance, 98350, '微信零钱应扣掉 6.60 + 9.90 两笔');
 
-    // 7) 「我的」有自动记账入口
+    // 7) 「我的」不再展示自动记账入口（引擎保留，只是去掉没用的卡片）
     const mine = await page.evaluate(() => {
       Array.prototype.slice.call(document.querySelectorAll('.sheet-mask')).forEach(m => m.remove());
       App.router.go('mine');
       return document.getElementById('view').textContent;
     });
-    assert.ok(mine.includes('自动记账'), '我的页应有自动记账入口');
-    assert.ok(mine.includes('待确认'), '应显示待确认数量');
+    assert.ok(!mine.includes('自动记账'), '我的页不应再有自动记账卡片');
 
     assert.deepStrictEqual(errors, [], '不应有异常: ' + errors.join(','));
     await ctx.close();

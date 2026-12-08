@@ -67,6 +67,62 @@
     return curYear + '-' + App.util.pad(curMonth + 1) + '-01';
   }
 
+  // 换月统一走 month 参数，避免重渲染时又被「回到今天」打回去
+  function gotoMonth(y, m) {
+    while (m < 0) { m += 12; y--; }
+    while (m > 11) { m -= 12; y++; }
+    App.router.go('home', { month: y + '-' + App.util.pad(m + 1) });
+  }
+
+  function shiftMonth(delta) {
+    gotoMonth(curYear, curMonth + delta);
+  }
+
+  // 点「2026 年 12 月」弹出月份选择：先选年，再点月份，直接跳过去
+  function openMonthPicker() {
+    var year = curYear;
+    var mask = App.ui.sheet('选择月份',
+      '<div class="mp-year">' +
+        '<button class="nav-arrow" data-mp="-1">‹</button>' +
+        '<strong id="mp-year">' + year + ' 年</strong>' +
+        '<button class="nav-arrow" data-mp="1">›</button>' +
+      '</div>' +
+      '<div class="mp-grid" id="mp-grid"></div>' +
+      '<button class="btn-ghost" id="mp-this" style="width:100%;margin-top:12px">回到本月</button>',
+      function (body) {
+        var grid = body.querySelector('#mp-grid');
+        function paint() {
+          body.querySelector('#mp-year').textContent = year + ' 年';
+          var t = new Date();
+          var html = '';
+          for (var i = 0; i < 12; i++) {
+            var cls = 'mp-item';
+            if (year === curYear && i === curMonth) cls += ' active';
+            if (year === t.getFullYear() && i === t.getMonth()) cls += ' today';
+            html += '<button class="' + cls + '" data-month="' + i + '">' + (i + 1) + ' 月</button>';
+          }
+          grid.innerHTML = html;
+        }
+        paint();
+        body.querySelectorAll('[data-mp]').forEach(function (b) {
+          b.onclick = function () { year += Number(b.getAttribute('data-mp')); paint(); };
+        });
+        grid.onclick = function (e) {
+          var btn = e.target.closest('[data-month]');
+          if (!btn) return;
+          var m = Number(btn.getAttribute('data-month'));
+          close();
+          gotoMonth(year, m);
+        };
+        body.querySelector('#mp-this').onclick = function () {
+          var t = new Date();
+          close();
+          gotoMonth(t.getFullYear(), t.getMonth());
+        };
+        function close() { mask.querySelector('.sheet-close').click(); }
+      });
+  }
+
   function renderDayDetail() {
     var s = App.balance.daySummary(selectedDate);
     var monthMap = App.balance.projectedMap(selectedDate.slice(0, 7));
@@ -264,10 +320,17 @@
 
   App.pages.home = function (view, params) {
     var today = new Date();
-    if (params.date) {
-      var d = App.util.parseDate(params.date);
+    var p = params || {};
+    if (p.month && /^\d{4}-\d{2}$/.test(p.month)) {
+      // 翻月/选月走 month 参数，否则每次重渲染都会被打回「今天」
+      var ym = p.month.split('-');
+      curYear = Number(ym[0]);
+      curMonth = Number(ym[1]) - 1;
+      selectedDate = p.date || defaultDayForMonth();
+    } else if (p.date) {
+      var d = App.util.parseDate(p.date);
       curYear = d.getFullYear(); curMonth = d.getMonth();
-      selectedDate = params.date;
+      selectedDate = p.date;
     } else {
       // 每次从别的页面回到首页，都默认显示今天；只有记账回来带 date 时定位到那天
       curYear = today.getFullYear(); curMonth = today.getMonth();
@@ -280,7 +343,7 @@
     view.innerHTML =
       '<div class="card month-head">' +
         '<div class="row"><button class="nav-arrow" data-act="prev">‹</button>' +
-        '<strong id="month-label">' + curYear + ' 年 ' + (curMonth + 1) + ' 月</strong>' +
+        '<button class="month-label-btn" id="month-label" title="点这里选择月份">' + curYear + ' 年 ' + (curMonth + 1) + ' 月</button>' +
         '<button class="nav-arrow" data-act="next">›</button></div>' +
         '<div class="sum-row">' +
           '<div><span class="muted">月收入 <span class="proj-hint">含预计</span></span><div class="income big" id="month-income">' + App.util.fmtMoney(m.income) + '</div></div>' +
@@ -305,16 +368,9 @@
       '<div class="card"><h3 id="day-label">' + selectedDate + ' 流水</h3>' +
         '<div id="day-detail">' + renderDayDetail() + '</div></div>';
 
-    view.querySelector('[data-act="prev"]').onclick = function () {
-      curMonth--; if (curMonth < 0) { curMonth = 11; curYear--; }
-      selectedDate = defaultDayForMonth();
-      App.router.go('home');
-    };
-    view.querySelector('[data-act="next"]').onclick = function () {
-      curMonth++; if (curMonth > 11) { curMonth = 0; curYear++; }
-      selectedDate = defaultDayForMonth();
-      App.router.go('home');
-    };
+    view.querySelector('[data-act="prev"]').onclick = function () { shiftMonth(-1); };
+    view.querySelector('[data-act="next"]').onclick = function () { shiftMonth(1); };
+    view.querySelector('#month-label').onclick = function () { openMonthPicker(); };
     view.querySelector('#cal-grid').addEventListener('click', function (e) {
       var cell = e.target.closest('[data-date]');
       if (!cell) return;

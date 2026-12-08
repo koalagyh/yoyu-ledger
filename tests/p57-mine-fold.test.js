@@ -45,7 +45,8 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
         };
       });
     });
-    assert.ok(folded.length >= 8, '每张卡片都应参与折叠，实际 ' + folded.length);
+    // 自动记账卡片已按需求下线，现在是 7 张卡片
+    assert.ok(folded.length >= 7, '每张卡片都应参与折叠，实际 ' + folded.length);
     for (const c of folded) {
       assert.strictEqual(c.label, '显示全部', c.title + ' 右上角应有「显示全部」');
       assert.strictEqual(c.overflow, 'hidden', c.title + ' 未展开时应裁剪内容');

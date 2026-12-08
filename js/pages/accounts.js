@@ -75,8 +75,7 @@
         ' · 借 ' + (privacyHidden ? '••••' : App.util.fmtMoney(totals.lendTotal)) +
         ' / 贷 ' + (privacyHidden ? '••••' : App.util.fmtMoney(totals.borrowTotal)) + '</div>' +
       '</div>' +
-      '<div class="row" style="margin-bottom:10px"><h3>账户</h3><button class="link-btn" id="add-account">+ 新增账户</button></div>' +
-      '<div class="tx-sub" style="margin:-6px 0 10px">点账户或余额可直接修改，用于人工核对</div>';
+      '<div class="row" style="margin-bottom:10px"><h3>账户</h3><button class="link-btn" id="add-account">+ 新增账户</button></div>';
 
     var list = types();
     list.forEach(function (t) {

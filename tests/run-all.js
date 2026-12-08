@@ -66,7 +66,8 @@ const tests = [
   'p62-home-date-reset.test.js',
   'p63-swipe-nav.test.js',
   'p64-edit-return.test.js',
-  'p65-home-swipe-exit.test.js'
+  'p65-home-swipe-exit.test.js',
+  'p66-month-switch.test.js'
 ];
 
 let failed = 0;
