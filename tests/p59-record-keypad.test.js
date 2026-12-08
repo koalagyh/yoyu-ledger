@@ -43,6 +43,31 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     const amountMode = await page.evaluate(() => getComputedStyle(document.querySelector('.rec-keypad')).display !== 'none');
     assert.strictEqual(amountMode, true, '回到金额栏应恢复数字键盘');
 
+    // 展开全部分类并选一个小类后，上半区仍可滚动，底部键盘完整可见
+    await page.click('#cat-more');
+    await page.waitForTimeout(60);
+    await page.click('.cat-grid .cat-item[data-cat]');
+    await page.waitForTimeout(80);
+    const layout = await page.evaluate(() => {
+      const scroll = document.querySelector('.rec-scroll');
+      const keypad = document.querySelector('.rec-keypad');
+      const entry = document.querySelector('.rec-entry');
+      const sheet = document.querySelector('.sheet');
+      scroll.scrollTop = 200;
+      return {
+        scrollable: scroll.scrollHeight > scroll.clientHeight + 10,
+        scrolled: scroll.scrollTop > 0,
+        keypadBottom: keypad.getBoundingClientRect().bottom,
+        entryBottom: entry.getBoundingClientRect().bottom,
+        sheetBottom: sheet.getBoundingClientRect().bottom,
+        innerHeight: window.innerHeight
+      };
+    });
+    assert.strictEqual(layout.scrollable, true, '展开分类后上半区应可滚动');
+    assert.strictEqual(layout.scrolled, true, '小分类区应能往下滚');
+    assert.ok(layout.keypadBottom <= layout.innerHeight, '键盘不应被挤出屏幕：' + JSON.stringify(layout));
+    assert.ok(layout.entryBottom <= layout.sheetBottom + 2, '输入区不应溢出弹层');
+
     // 数字键盘能算 7 + 8 = 15，点「完成」直接保存
     await page.click('.cat-grid .cat-item[data-cat]');
     await page.click('.rec-key[data-key="ac"]');
