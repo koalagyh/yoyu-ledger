@@ -268,7 +268,8 @@
       var d = App.util.parseDate(params.date);
       curYear = d.getFullYear(); curMonth = d.getMonth();
       selectedDate = params.date;
-    } else if (curYear == null) {
+    } else {
+      // 每次从别的页面回到首页，都默认显示今天；只有记账回来带 date 时定位到那天
       curYear = today.getFullYear(); curMonth = today.getMonth();
       selectedDate = App.util.dateStr(today);
     }
