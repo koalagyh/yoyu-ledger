@@ -5,7 +5,7 @@ const assert = require('assert');
 const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
 
 (async () => {
-  const ctx = await launchPersistent(makeProfile('p61-router'), { viewport: { width: 480, height: 860 } });
+  const ctx = await launchPersistent(makeProfile('p61-router'), { viewport: { width: 480, height: 860 }, hasTouch: true, isMobile: true });
   try {
     const page = await ctx.newPage();
     const errors = [];
@@ -48,7 +48,13 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     assert.strictEqual(detail.hasBack, true, '分类详情应有返回按钮');
 
     // 手势/系统返回走同一条路径，应回到刚才的统计列表和滑轨位置
-    await page.evaluate(() => App.nav.back());
+    const cdp = await ctx.newCDPSession(page);
+    const sx = 240, sy = 300;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: sx, y: sy }] });
+    for (let i = 1; i <= 8; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: sx - 120 * i / 8, y: sy }] });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.waitForFunction(() => !App.router.currentParams().sub || App.router.currentParams().sub === 'main');
     await page.waitForTimeout(150);
     const restored = await page.evaluate(() => ({

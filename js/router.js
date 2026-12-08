@@ -45,15 +45,26 @@
   function go(tab, params) {
     if (!TABS.some(function (t) { return t.id === tab; })) tab = 'home';
     var entry = { tab: tab, params: Object.assign({}, params || {}), scroll: 0 };
-    if (routeKey(currentEntry.tab, currentEntry.params) !== routeKey(tab, entry.params)) {
-      currentEntry.scroll = scrollTop();
-      history.push(currentEntry);
+    var sameTab = currentEntry.tab === tab;
+    var sameKey = routeKey(currentEntry.tab, currentEntry.params) === routeKey(tab, entry.params);
+    if (sameTab && !sameKey) {
+      // 只有同一 tab 里进子页面（统计 → 分类详情）才记历史，返回时能回到原列表和滑轨位置
+      // 首页和记账不进栈：首页是根页面，记账是弹层式临时页，进栈会让首页横滑莫名弹回记账页
+      if (tab !== 'home' && tab !== 'add') {
+        currentEntry.scroll = scrollTop();
+        history.push(currentEntry);
+      }
+    } else if (!sameTab) {
+      // 切换底部 tab 不算「上一页」，清掉旧栈，免得在首页横滑时翻出别的 tab
+      history = [];
     }
     renderEntry(entry);
   }
 
   // 返回上一页：优先回到同一 tab 的上一个子页面，并恢复滚动位置
   function back() {
+    // 「记账」是弹层式临时页，永远不该被返回手势翻出来
+    while (history.length && history[history.length - 1].tab === 'add') history.pop();
     if (!history.length) return false;
     renderEntry(history.pop());
     return true;

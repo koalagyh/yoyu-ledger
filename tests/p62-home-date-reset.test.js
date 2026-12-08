@@ -50,7 +50,8 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
           const close = m.querySelector('.sheet-close');
           if (close) close.click(); else m.remove();
         });
-        App.router.back();
+        // 走真实返回路径：切换 tab 不记历史，非首页统一回首页
+        App.nav.back();
       });
       await page.waitForTimeout(120);
       label = await page.textContent('#day-label');
