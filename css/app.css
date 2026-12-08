@@ -67,11 +67,27 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 /* 年月标题本身就是按钮：点一下弹出月份选择 */
 .month-label-btn { border: 0; background: transparent; font-size: 15px; font-weight: 600; color: var(--text); cursor: pointer; padding: 5px 10px; border-radius: 8px; }
 .month-label-btn:active { background: var(--bg); }
-.mp-year { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 12px; }
-.mp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.mp-item { padding: 12px 0; border: 1px solid var(--border); background: var(--card); border-radius: 10px; font-size: 13px; color: var(--text); cursor: pointer; }
-.mp-item.today { border-color: var(--accent); }
-.mp-item.active { border-color: var(--accent); background: #e0e7ff; color: var(--accent); font-weight: 600; }
+/* 月份选择：iOS 风格滚轮浮层，贴在年月标题下方，比屏幕窄一圈 */
+.mp-mask { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.12); touch-action: none; }
+.mp-pop { position: fixed; width: 236px; padding: 6px 10px 10px; background: var(--card); border: 1px solid var(--border);
+  border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.18); touch-action: auto; }
+.mp-title { text-align: center; font-size: 12px; font-weight: 500; color: var(--muted-text); padding: 4px 0 2px; font-variant-numeric: tabular-nums; }
+.mp-wheels { position: relative; display: flex; height: 180px; }
+.mp-wheel { flex: 1; height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  scroll-snap-type: y mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.mp-wheel::-webkit-scrollbar { display: none; }
+.mp-spacer { height: 72px; }
+.mp-cell { display: flex; align-items: center; justify-content: center; width: 100%; height: 36px; border: 0; padding: 0;
+  background: transparent; color: var(--muted-text); font-size: 17px; font-variant-numeric: tabular-nums;
+  cursor: pointer; scroll-snap-align: center; transition: color .12s; }
+.mp-cell.on { color: var(--text); font-weight: 600; }
+.mp-band { position: absolute; left: 6px; right: 6px; top: 72px; height: 36px; pointer-events: none;
+  border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); border-radius: 6px; background: rgba(37,99,235,.04); }
+.mp-fade { position: absolute; left: 0; right: 0; height: 58px; pointer-events: none; }
+.mp-fade.top { top: 0; background: linear-gradient(to bottom, var(--card), rgba(255,255,255,0)); }
+.mp-fade.bottom { bottom: 0; background: linear-gradient(to top, var(--card), rgba(255,255,255,0)); }
+.mp-actions { display: flex; gap: 8px; margin-top: 8px; }
+.mp-actions .btn-ghost, .mp-actions .btn-primary { flex: 1; padding: 8px 0; font-size: 13px; border-radius: 9px; }
 .proj-hint { font-size: 9px; color: var(--muted-text); border: 1px dashed var(--border); border-radius: 3px; padding: 0 2px; }
 .sum-row { display: flex; justify-content: space-around; margin-top: 14px; font-size: 12px; }
 .sum-row > div { text-align: center; }

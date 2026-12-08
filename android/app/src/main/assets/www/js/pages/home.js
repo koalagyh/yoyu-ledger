@@ -78,49 +78,158 @@
     gotoMonth(curYear, curMonth + delta);
   }
 
-  // 点「2026 年 12 月」弹出月份选择：先选年，再点月份，直接跳过去
+  /* ---------------- 月份选择：iOS 风格滚轮 ----------------
+   * 点「2026 年 12 月」，在标题正下方弹出一个小浮层：年和月各一列滚轮，
+   * 上下滑动带吸附，停在整行即选中，点「确定」跳到该月。
+   * 行高必须和 CSS 里的 .mp-cell 一致，吸附位置才准。
+   */
+  var WHEEL_H = 36;
+
+  function wheelHTML(list, selected, key) {
+    var cells = list.map(function (it, i) {
+      return '<button type="button" class="mp-cell' + (i === selected ? ' on' : '') + '" data-' + key +
+        '="' + it.value + '">' + it.label + '</button>';
+    }).join('');
+    var spacer = '<div class="mp-spacer"></div>';
+    return '<div class="mp-wheel" id="mp-' + key + '" data-wheel="' + key + '">' +
+      spacer + cells + spacer + '</div>';
+  }
+
+  function wheelCells(el) {
+    return Array.prototype.slice.call(el.querySelectorAll('.mp-cell'));
+  }
+
+  function wheelIndex(el) {
+    var n = wheelCells(el).length;
+    var i = Math.round(el.scrollTop / WHEEL_H);
+    return Math.max(0, Math.min(n - 1, i));
+  }
+
   function openMonthPicker() {
-    var year = curYear;
-    var mask = App.ui.sheet('选择月份',
-      '<div class="mp-year">' +
-        '<button class="nav-arrow" data-mp="-1">‹</button>' +
-        '<strong id="mp-year">' + year + ' 年</strong>' +
-        '<button class="nav-arrow" data-mp="1">›</button>' +
-      '</div>' +
-      '<div class="mp-grid" id="mp-grid"></div>' +
-      '<button class="btn-ghost" id="mp-this" style="width:100%;margin-top:12px">回到本月</button>',
-      function (body) {
-        var grid = body.querySelector('#mp-grid');
-        function paint() {
-          body.querySelector('#mp-year').textContent = year + ' 年';
-          var t = new Date();
-          var html = '';
-          for (var i = 0; i < 12; i++) {
-            var cls = 'mp-item';
-            if (year === curYear && i === curMonth) cls += ' active';
-            if (year === t.getFullYear() && i === t.getMonth()) cls += ' today';
-            html += '<button class="' + cls + '" data-month="' + i + '">' + (i + 1) + ' 月</button>';
-          }
-          grid.innerHTML = html;
-        }
-        paint();
-        body.querySelectorAll('[data-mp]').forEach(function (b) {
-          b.onclick = function () { year += Number(b.getAttribute('data-mp')); paint(); };
+    if (document.querySelector('.mp-mask')) return;
+
+    var today = new Date();
+    var baseYear = today.getFullYear();
+    var from = baseYear - 60;
+    var years = [];
+    for (var y = from; y <= baseYear + 30; y++) years.push({ value: y, label: y + ' 年' });
+    var months = [];
+    for (var i = 0; i < 12; i++) months.push({ value: i, label: (i + 1) + ' 月' });
+
+    var mask = document.createElement('div');
+    mask.className = 'mp-mask';
+    mask.innerHTML =
+      '<div class="mp-pop" id="mp-pop" role="dialog" aria-label="选择月份">' +
+        '<div class="mp-title" id="mp-title"></div>' +
+        '<div class="mp-wheels">' +
+          wheelHTML(years, curYear - from, 'year') +
+          wheelHTML(months, curMonth, 'month') +
+          '<div class="mp-band"></div>' +
+          '<div class="mp-fade top"></div><div class="mp-fade bottom"></div>' +
+        '</div>' +
+        '<div class="mp-actions">' +
+          '<button type="button" class="btn-ghost" id="mp-this">本月</button>' +
+          '<button type="button" class="btn-primary" id="mp-ok">确定</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(mask);
+
+    var pop = mask.querySelector('#mp-pop');
+    var yEl = mask.querySelector('#mp-year');
+    var mEl = mask.querySelector('#mp-month');
+    var title = mask.querySelector('#mp-title');
+    var pick = { y: curYear, m: curMonth };
+    // 点了某一行就立刻算选中，哪怕滚动动画还没走完，紧接着点「确定」也不会选错
+    var tapped = { year: 0, month: 0 };
+    var tapIdx = { year: -1, month: -1 };
+
+    // 浮层贴在年月标题下方，宽度比屏幕窄，避免挡住整个页面
+    var anchor = document.getElementById('month-label');
+    var r = anchor ? anchor.getBoundingClientRect() : null;
+    var pw = pop.offsetWidth;
+    var ph = pop.offsetHeight;
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var left = r ? r.left + r.width / 2 - pw / 2 : (vw - pw) / 2;
+    left = Math.max(10, Math.min(vw - pw - 10, left));
+    var top = r ? r.bottom + 6 : 60;
+    if (top + ph > vh - 10) top = Math.max(10, r ? r.top - ph - 6 : 10);
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.top = Math.round(top) + 'px';
+
+    yEl.scrollTop = (curYear - from) * WHEEL_H;
+    mEl.scrollTop = curMonth * WHEEL_H;
+    paintTitle();
+
+    function paintTitle() {
+      title.textContent = pick.y + ' 年 ' + (pick.m + 1) + ' 月';
+    }
+
+    function watch(el, list, key) {
+      var raf = 0;
+      el.addEventListener('scroll', function () {
+        if (raf) return;
+        raf = requestAnimationFrame(function () {
+          raf = 0;
+          var idx = wheelIndex(el);
+          wheelCells(el).forEach(function (c, k) { c.classList.toggle('on', k === idx); });
+          pick[key] = list[idx].value;
+          paintTitle();
         });
-        grid.onclick = function (e) {
-          var btn = e.target.closest('[data-month]');
-          if (!btn) return;
-          var m = Number(btn.getAttribute('data-month'));
-          close();
-          gotoMonth(year, m);
-        };
-        body.querySelector('#mp-this').onclick = function () {
-          var t = new Date();
-          close();
-          gotoMonth(t.getFullYear(), t.getMonth());
-        };
-        function close() { mask.querySelector('.sheet-close').click(); }
+      }, { passive: true });
+    }
+    watch(yEl, years, 'y');
+    watch(mEl, months, 'm');
+
+    function bindRow(el, list, key) {
+      var name = key === 'y' ? 'year' : 'month';
+      el.addEventListener('touchstart', function () { tapIdx[name] = -1; }, { passive: true });
+      el.addEventListener('click', function (e) {
+        var cell = e.target.closest && e.target.closest('.mp-cell');
+        if (!cell) return;
+        var idx = wheelCells(el).indexOf(cell);
+        if (idx < 0) return;
+        tapIdx[name] = idx;
+        tapped[name] = Date.now();
+        pick[key] = list[idx].value;
+        paintTitle();
+        el.scrollTo({ top: idx * WHEEL_H, behavior: 'smooth' });
       });
+    }
+    bindRow(yEl, years, 'y');
+    bindRow(mEl, months, 'm');
+
+    function valueOf(el, list, name) {
+      if (tapIdx[name] >= 0 && Date.now() - tapped[name] < 600) return list[tapIdx[name]].value;
+      return list[wheelIndex(el)].value;
+    }
+
+    function close() {
+      document.removeEventListener('keydown', onKey);
+      if (mask.parentNode) mask.remove();
+    }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+    mask.addEventListener('click', function (e) { if (e.target === mask) close(); });
+
+    mask.querySelector('#mp-this').onclick = function () {
+      var t = new Date();
+      pick.y = t.getFullYear();
+      pick.m = t.getMonth();
+      paintTitle();
+      tapIdx.year = pick.y - from;
+      tapIdx.month = pick.m;
+      tapped.year = tapped.month = Date.now();
+      yEl.scrollTo({ top: tapIdx.year * WHEEL_H, behavior: 'smooth' });
+      mEl.scrollTo({ top: pick.m * WHEEL_H, behavior: 'smooth' });
+    };
+
+    mask.querySelector('#mp-ok').onclick = function () {
+      var y = valueOf(yEl, years, 'year');
+      var m = valueOf(mEl, months, 'month');
+      close();
+      gotoMonth(y, m);
+    };
   }
 
   function renderDayDetail() {

@@ -11,6 +11,12 @@
 
   // 先关最上层的弹层。记账弹层要点 × 而不是直接 remove，否则会把草稿丢掉
   function closeTop() {
+    // 月份滚轮浮层：直接移除，不改变当前月份
+    var wheel = document.querySelectorAll('.mp-mask');
+    if (wheel.length) {
+      wheel[wheel.length - 1].remove();
+      return true;
+    }
     var sheets = document.querySelectorAll('.sheet-mask');
     if (sheets.length) {
       var sheet = sheets[sheets.length - 1];
