@@ -167,10 +167,12 @@
     if (sheetBody) sheetBody.classList.add('rec-sheet-body');
   }
 
-  // 记完账回到首页日历流水；从加号进来的顺带定位到这笔流水的日期，能立刻看到
-  function backToHome(dateStr) {
-    if (App.router.current() === 'add' && dateStr) return App.router.go('home', { date: dateStr });
-    App.router.go('home');
+  // 从加号新记一笔：回首页并定位到那天的流水。
+  // 从别的页面点开已有流水编辑：留在原来的列表页，只刷新当前路由，不跳首页。
+  function backAfterSave(dateStr) {
+    var tab = App.router.current ? App.router.current() : 'home';
+    if (tab === 'add') return App.router.go('home', dateStr ? { date: dateStr } : {});
+    App.router.go(tab, App.router.currentParams ? App.router.currentParams() : {});
   }
 
   // 点 X 退出就该把这笔留下：只要填了金额（或选了「已结清」）就算数，
@@ -615,7 +617,7 @@
         clearSheet();
         App.ui.toast(left > 0 ? '已结算，还有 ' + App.util.fmtMoney(left) + ' 未结清'
           : (mode === 'auto' ? '已自动结算' : (loanAction === 'settled' ? '已全部结清' : '已部分结算')));
-        backToHome(d.date);
+        backAfterSave(d.date);
       }).catch(function (err) {
         saving = false;
         App.ui.toast(err.message, 'error');
@@ -661,7 +663,7 @@
         if (currentSheet) currentSheet.remove();
         clearSheet();
         App.ui.toast(mode === 'auto' ? '已自动保存' : (editingId ? '已更新' : '已记账'));
-        backToHome(tx.date);
+        backAfterSave(tx.date);
       })
       .catch(function (e) {
         saving = false;

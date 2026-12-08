@@ -10,8 +10,8 @@ android {
         applicationId 'cn.yoyu.ledger'
         minSdk 26
         targetSdk 34
-        versionCode 12
-        versionName '2.10.0'
+        versionCode 13
+        versionName '2.11.0'
 
         ndk {
             // 只打手机常用的两种架构，减小安装包体积
