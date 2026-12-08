@@ -189,8 +189,11 @@
       return '<button class="rec-tab' + (d.type === t ? ' active' : '') + '" data-type="' + t + '">' + names[t] + '</button>';
     }).join('');
 
-    var html = '<div class="rec-tabs">' + typeTabs + '</div><div id="rec-fields"></div>';
-    body.innerHTML = html;
+    // 上半滚动区 + 底部固定输入区，都是 sheet-body 的直接子元素，flex 才能正确收缩
+    body.innerHTML = '<div class="rec-scroll">' +
+      '<div class="rec-tabs">' + typeTabs + '</div>' +
+      '<div id="rec-fields-top"></div></div>' +
+      '<div class="rec-entry" id="rec-fields-bottom"></div>';
 
     body.querySelectorAll('[data-type]').forEach(function (btn) {
       btn.onclick = function () {
@@ -199,7 +202,7 @@
         renderBody(body);
       };
     });
-    renderFields(body.querySelector('#rec-fields'));
+    renderFields(body);
   }
 
   function renderFields(container) {
@@ -303,9 +306,14 @@
     }).join('') + '</div>';
     hBottom += '<div class="rec-footer"><div class="tx-sub" style="text-align:center">点「完成」或右上角 × 退出即自动保存</div></div>';
 
-    // 上半部分可以滚动，输入区固定在弹层底部：金额、账户、备注和键盘始终同屏
-    container.innerHTML = '<div class="rec-scroll">' + hTop + '</div>' +
-      '<div class="rec-entry' + (noteFocused ? ' note-mode' : '') + '">' + hBottom + '</div>';
+    // container 是 sheet-body：上半滚动区与底部输入区在 renderBody 里已建好
+    var top = container.querySelector('#rec-fields-top');
+    var bottom = container.querySelector('#rec-fields-bottom');
+    if (top) top.innerHTML = hTop;
+    if (bottom) {
+      bottom.className = 'rec-entry' + (noteFocused ? ' note-mode' : '');
+      bottom.innerHTML = hBottom;
+    }
     bindFields(container);
   }
 

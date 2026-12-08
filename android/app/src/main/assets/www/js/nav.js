@@ -6,6 +6,7 @@
   var DOUBLE_MS = 1300;    // 首页同方向连续两次的时间窗
   var lastDir = null;
   var lastAt = 0;
+  var suppressClickUntil = 0; // 横滑经过底部导航时，别把抬手当成点「+」
 
   // 先关最上层的弹层。记账弹层要点 × 而不是直接 remove，否则会把草稿丢掉
   function closeTop() {
@@ -53,6 +54,14 @@
       e.target.closest('.tx-swipe, .acc-pick, .rec-chip-row, .cat-grid, .rec-keypad, input, textarea, select'));
   }
 
+  // 捕获阶段拦掉横滑后那一下误触点击
+  document.addEventListener('click', function (e) {
+    if (Date.now() < suppressClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+
   function bindSwipe() {
     var el = document.getElementById('app') || document.body;
     if (!el || el.getAttribute('data-nav-swipe') === '1') return;
@@ -62,7 +71,10 @@
       if (ignored(e)) { start = null; return; }
       // 防止横向拖动变成文字选择/拖拽，否则下一次指针事件会被 pointercancel
       e.preventDefault();
-      start = { x: e.clientX, y: e.clientY, t: Date.now() };
+      start = {
+        x: e.clientX, y: e.clientY, t: Date.now(),
+        fromNav: !!(e.target && e.target.closest && e.target.closest('#bottom-nav'))
+      };
     });
     el.addEventListener('pointerup', function (e) {
       if (!start) return;
@@ -71,6 +83,8 @@
       var dx = e.clientX - s.x;
       var dy = e.clientY - s.y;
       if (Date.now() - s.t > MAX_TIME || Math.abs(dx) < SWIPE_MIN || Math.abs(dy) > 40) return;
+      // 从底部导航开始划：这是一次手势，不是点「+」
+      if (s.fromNav) suppressClickUntil = Date.now() + 400;
       var dir = dx < 0 ? 'left' : 'right';
       if (back()) { lastDir = null; lastAt = 0; return; }
       var now = Date.now();
