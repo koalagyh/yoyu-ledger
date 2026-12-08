@@ -137,9 +137,18 @@ h2, h3 { margin: 0 0 10px; font-size: 16px; }
 .rec-date-chip { flex: none; font-size: 11px; color: var(--muted-text); background: var(--bg); border-radius: 8px; padding: 5px 7px; }
 .rec-date-chip input { width: 108px; border: 0; background: transparent; font-size: 11px; color: var(--muted-text); }
 .rec-note { margin-bottom: 8px; }
-.rec-keypad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; position: sticky; bottom: 0; background: var(--card); padding: 8px 0 4px; }
-#record-body { padding-bottom: 220px; }
-.rec-key { min-height: 42px; border: 0; border-radius: 10px; background: var(--bg); color: var(--text); font-size: 18px; cursor: pointer; }
+/* 记账弹层：上半滚动，底部输入区固定，金额/账户/备注和键盘始终同屏 */
+.rec-open #bottom-nav { display: none; }
+.rec-sheet-mask .sheet { max-height: 94vh; height: 94vh; }
+.rec-sheet-body { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+#record-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.rec-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 0; }
+.rec-entry { flex: none; padding: 8px 16px 10px; background: var(--card); border-top: 1px solid var(--border); }
+.rec-keypad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 6px 0 2px; }
+/* 输入备注时用系统键盘，隐藏自定义数字键盘，避免遮住备注 */
+.rec-entry.note-mode .rec-keypad { display: none; }
+.rec-entry.note-mode .rec-note { margin-bottom: 4px; }
+.rec-key { min-height: 32px; border: 0; border-radius: 9px; background: var(--bg); color: var(--text); font-size: 16px; cursor: pointer; }
 .rec-key.done { background: var(--accent); color: #fff; font-size: 15px; }
 .acc-picker { padding-bottom: 10px; }
 .acc-picker #acc-search { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 9px; margin-bottom: 10px; background: var(--card); color: var(--text); }

@@ -33,6 +33,16 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     assert.ok(shape.iconLabels.every(Boolean), '图标不应为空');
     assert.ok(shape.hasAmount && shape.hasDate, '金额与日期栏应保留');
 
+    // 输入备注时隐藏自定义键盘，避免遮住备注；点回金额再显示
+    await page.click('#f-note');
+    await page.waitForTimeout(60);
+    const noteMode = await page.evaluate(() => getComputedStyle(document.querySelector('.rec-keypad')).display === 'none');
+    assert.strictEqual(noteMode, true, '备注聚焦时应隐藏数字键盘');
+    await page.click('#f-amount');
+    await page.waitForTimeout(60);
+    const amountMode = await page.evaluate(() => getComputedStyle(document.querySelector('.rec-keypad')).display !== 'none');
+    assert.strictEqual(amountMode, true, '回到金额栏应恢复数字键盘');
+
     // 数字键盘能算 7 + 8 = 15，点「完成」直接保存
     await page.click('.cat-grid .cat-item[data-cat]');
     await page.click('.rec-key[data-key="ac"]');

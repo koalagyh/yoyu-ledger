@@ -11,6 +11,7 @@
   var catDelMode = false;
   var catExpanded = false;
   var aiSuggest = null;
+  var noteFocused = false;
   // 内置数字键盘（支持加减乘除），显示的是「元」字符串，存草稿时再换算成分
   var calc = { text: '0', acc: 0, op: null, waiting: false };
 
@@ -125,6 +126,7 @@
 
   function clearSheet() {
     currentSheet = null; currentBody = null; currentSync = null;
+    document.body.classList.remove('rec-open');
   }
 
   function openSheet(editId) {
@@ -135,6 +137,7 @@
     catDelMode = false;
     catExpanded = false;
     aiSuggest = null;
+    noteFocused = false;
     if (editId) {
       var t = App.store.getState().transactions.find(function (x) { return x.id === editId; });
       draft = Object.assign(emptyDraft(), {}, t);
@@ -158,6 +161,10 @@
       }
       save('auto');
     });
+    if (currentSheet) currentSheet.classList.add('rec-sheet-mask');
+    document.body.classList.add('rec-open');
+    var sheetBody = currentSheet && currentSheet.querySelector('.sheet-body');
+    if (sheetBody) sheetBody.classList.add('rec-sheet-body');
   }
 
   // 记完账回到首页日历流水；从加号进来的顺带定位到这笔流水的日期，能立刻看到
@@ -197,30 +204,31 @@
 
   function renderFields(container) {
     var d = draft;
-    var h = '';
+    var hTop = '';
+    var hBottom = '';
 
     if (d.type === 'expense' || d.type === 'income') {
       var kind = d.type;
       var majorList = majors(kind);
       var shown = catExpanded ? majorList : majorList.slice(0, 8);
-      h += '<div class="sec-label"><span>选择分类</span>' +
+      hTop += '<div class="sec-label"><span>选择分类</span>' +
         '<button class="icon-btn' + (catDelMode ? ' active' : '') + '" id="cat-del-mode" title="删除分类">' + (catDelMode ? '完成' : '−') + '</button></div>';
       if (aiSuggest && !d.categoryId && !catDelMode) {
         var sg = App.store.categoryById(aiSuggest.categoryId);
-        h += '<button class="rec-ai-suggest" data-ai-cat="1">AI 建议：' +
+        hTop += '<button class="rec-ai-suggest" data-ai-cat="1">AI 建议：' +
           App.util.escapeHtml((sg && sg.name) || '未分类') + ' · 点击采用</button>';
       }
-      h += '<div class="cat-grid">' + shown.map(function (c, i) {
+      hTop += '<div class="cat-grid">' + shown.map(function (c, i) {
         return '<button class="cat-item' + (d.categoryId === c.id ? ' active' : '') + '" data-cat="' + c.id + '">' +
           '<span class="cat-icon" data-icon="' + App.util.escapeHtml(catIcon(c, i)) + '" style="background:' + catColor(i) + '"></span>' +
           '<span class="cat-label">' + App.util.escapeHtml(c.name) + '</span>' +
           (catDelMode ? '<span class="cat-x" data-delcat="' + c.id + '">×</span>' : '') + '</button>';
       }).join('') + (catDelMode ? '' : '<button class="cat-item cat-add" data-addcat="1" title="新增大分类">+</button>') + '</div>';
       if (majorList.length > 8 && !catDelMode) {
-        h += '<button class="cat-more" id="cat-more">' + (catExpanded ? '收起分类' : '展开全部分类') + '</button>';
+        hTop += '<button class="cat-more" id="cat-more">' + (catExpanded ? '收起分类' : '展开全部分类') + '</button>';
       }
       if (d.categoryId) {
-        h += '<div class="sec-label">小分类</div><div class="sub-grid">' + subs(d.categoryId).map(function (s) {
+        hTop += '<div class="sec-label">小分类</div><div class="sub-grid">' + subs(d.categoryId).map(function (s) {
           return '<button class="sub-item' + (d.subCategoryId === s.id ? ' active' : '') + '" data-sub="' + s.id + '">' +
             App.util.escapeHtml(s.name) +
             (catDelMode ? '<span class="cat-x" data-delsub="' + s.id + '">×</span>' : '') + '</button>';
@@ -231,22 +239,22 @@
     if (d.type === 'transfer') {
       var fromName = (App.store.accountById(d.accountId) || {}).name || '未选择';
       var toName = (App.store.accountById(d.toAccountId) || {}).name || '未选择';
-      h += '<button class="rec-account-row" data-picker="accountId">' +
+      hBottom += '<button class="rec-account-row" data-picker="accountId">' +
         '<span>选择转出账户</span><span class="rec-account-value">' + App.util.escapeHtml(fromName) + ' ›</span></button>' +
         '<button class="rec-account-row" data-picker="toAccountId">' +
         '<span>选择转入账户</span><span class="rec-account-value">' + App.util.escapeHtml(toName) + ' ›</span></button>';
-      h += '<label class="field"><span>转出人</span><input id="f-from-party" value="' +
+      hTop += '<label class="field"><span>转出人</span><input id="f-from-party" value="' +
         App.util.escapeHtml(d.fromParty || '') + '" placeholder="选填"></label>' +
         '<label class="field"><span>转入人</span><input id="f-to-party" value="' +
         App.util.escapeHtml(d.toParty || '') + '" placeholder="选填"></label>';
     } else if (d.type === 'loan') {
-      h += '<div class="sec-label">方向</div><div class="seg">' +
+      hTop += '<div class="sec-label">方向</div><div class="seg">' +
         '<button class="' + (d.loanDirection === 'lend' ? 'active' : '') + '" data-dir="lend">借出去（别人欠我）</button>' +
         '<button class="' + (d.loanDirection === 'borrow' ? 'active' : '') + '" data-dir="borrow">借进来（我欠别人）</button></div>';
-      h += '<label class="field"><span>对方姓名</span><input id="f-party" value="' + App.util.escapeHtml(d.counterparty) + '" placeholder="例如：哥哥"></label>';
+      hTop += '<label class="field"><span>对方姓名</span><input id="f-party" value="' + App.util.escapeHtml(d.counterparty) + '" placeholder="例如：哥哥"></label>';
       var loanAccs = App.loans ? App.loans.loanAccounts() : [];
       if (loanAccs.length) {
-        h += '<div class="sec-label"><span>对方借款账户 <span class="muted">点选可带入姓名</span></span></div>' +
+        hTop += '<div class="sec-label"><span>对方借款账户 <span class="muted">点选可带入姓名</span></span></div>' +
           '<div class="acc-pick loan-pick" data-field="loanAccountId">' + loanAccs.map(function (a) {
             var bal = Number(a.balance || 0);
             return '<button class="acc-tile' + (d.loanAccountId === a.id ? ' active' : '') + '" data-pick="' + a.id + '">' +
@@ -255,10 +263,10 @@
               '</button>';
           }).join('') + '</div>';
       }
-      h += '<div class="tx-sub" style="margin:-2px 0 10px">填写对方姓名保存后，会自动生成「姓名借款账户」；同一个人的借款都归到这一个账户里。</div>';
-      h += accountTiles('资金账户', d.accountId, 'accountId');
+      hTop += '<div class="tx-sub" style="margin:-2px 0 10px">填写对方姓名保存后，会自动生成「姓名借款账户」；同一个人的借款都归到这一个账户里。</div>';
+      hTop += accountTiles('资金账户', d.accountId, 'accountId');
       var action = d.loanAction || (d.loanStatus === 'settled' ? 'settled' : 'open');
-      h += '<label class="field"><span>状态</span><select id="f-loan-status">' +
+      hTop += '<label class="field"><span>状态</span><select id="f-loan-status">' +
         '<option value="open"' + (action === 'open' ? ' selected' : '') + '>未结清（本次借出）</option>' +
         '<option value="partial"' + (action === 'partial' ? ' selected' : '') + '>部分结算（本次还款）</option>' +
         '<option value="settled"' + (action === 'settled' ? ' selected' : '') + '>已结清（全部还款，不用填金额）</option>' +
@@ -268,19 +276,20 @@
 
     if (d.type === 'expense' || d.type === 'income') {
       var accName = (App.store.accountById(d.accountId) || {}).name || '未选择';
-      h += '<button class="rec-account-row" data-picker="accountId">' +
+      hBottom += '<button class="rec-account-row" data-picker="accountId">' +
         '<span>' + (d.type === 'expense' ? '支出账户' : '收入账户') + '</span>' +
         '<span class="rec-account-value">' + App.util.escapeHtml(accName) + ' ›</span></button>';
     }
-    h += '<div class="rec-amount-row">' +
+    hBottom += '<div class="rec-amount-row">' +
       '<span class="rec-cur">CNY</span>' +
       '<input id="f-amount" type="text" inputmode="decimal" value="' + App.util.escapeHtml(calc.text) + '" placeholder="0.00">' +
       '<label class="rec-date-chip">今天 <input id="f-date" type="date" value="' + d.date + '"></label></div>';
-    h += '<label class="field rec-note"><span>备注</span><input id="f-note" value="' + App.util.escapeHtml(d.note) + '" placeholder="选填"></label>';
-    h += '<div class="rec-tools">' +
+    hTop += '<label class="field rec-note"><span>备注</span><input id="f-note" value="' +
+      App.util.escapeHtml(d.note) + '" placeholder="选填"></label>';
+    hTop += '<div class="rec-tools">' +
       '<button id="f-ai">AI 记账</button><button id="f-photo">拍照 / OCR</button>' +
       '<button id="f-recurring">' + (d.recurring ? '周期：' + App.util.escapeHtml(recurringLabel(d.recurring)) : '设置周期入账') + '</button></div>';
-    if (d.photo) h += '<div class="photo-preview">已附加凭证图片</div>';
+    if (d.photo) hTop += '<div class="photo-preview">已附加凭证图片</div>';
 
     var keys = [
       ['7', '7'], ['8', '8'], ['9', '9'], ['⌫', 'back'],
@@ -289,13 +298,14 @@
       ['AC', 'ac'], ['0', '0'], ['.', '.'], ['×', '*'],
       ['÷', '/'], ['完成', 'done']
     ];
-    h += '<div class="rec-keypad">' + keys.map(function (k) {
+    hBottom += '<div class="rec-keypad">' + keys.map(function (k) {
       return '<button class="rec-key' + (k[1] === 'done' ? ' done' : '') + '" data-key="' + k[1] + '">' + k[0] + '</button>';
     }).join('') + '</div>';
-    // 保留「点 × 退出即自动保存」的提示，同时说明键盘上的「完成」也会保存
-    h += '<div class="rec-footer"><div class="tx-sub" style="text-align:center">点「完成」或右上角 × 退出即自动保存</div></div>';
+    hBottom += '<div class="rec-footer"><div class="tx-sub" style="text-align:center">点「完成」或右上角 × 退出即自动保存</div></div>';
 
-    container.innerHTML = h;
+    // 上半部分可以滚动，输入区固定在弹层底部：金额、账户、备注和键盘始终同屏
+    container.innerHTML = '<div class="rec-scroll">' + hTop + '</div>' +
+      '<div class="rec-entry' + (noteFocused ? ' note-mode' : '') + '">' + hBottom + '</div>';
     bindFields(container);
   }
 
@@ -416,12 +426,29 @@
         calcApply(container, key);
       };
     });
+    var entry = container.querySelector('.rec-entry');
     var amountEl = container.querySelector('#f-amount');
-    if (amountEl) amountEl.oninput = function () {
-      calc.text = amountEl.value || '0';
-      calc.acc = 0; calc.op = null; calc.waiting = false;
-    };
+    if (amountEl) {
+      amountEl.onfocus = function () {
+        noteFocused = false;
+        if (entry) entry.classList.remove('note-mode');
+      };
+      amountEl.oninput = function () {
+        calc.text = amountEl.value || '0';
+        calc.acc = 0; calc.op = null; calc.waiting = false;
+      };
+    }
     var noteEl = container.querySelector('#f-note');
+    if (noteEl) {
+      noteEl.onfocus = function () {
+        noteFocused = true;
+        if (entry) entry.classList.add('note-mode');
+      };
+      noteEl.onblur = function () {
+        noteFocused = false;
+        if (entry) entry.classList.remove('note-mode');
+      };
+    }
     if (noteEl) noteEl.oninput = function () {
       d.note = noteEl.value;
       // 根据备注里的关键词，用本地 AI 词典给出分类图标建议；不擅自改分类，等用户点一下
