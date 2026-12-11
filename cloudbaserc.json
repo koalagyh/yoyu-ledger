@@ -1,0 +1,21 @@
+{
+  "envId": "{{env.ENV_ID}}",
+  "functionRoot": "./cloudfunctions",
+  "functions": [
+    {
+      "name": "ledger",
+      "handler": "index.main",
+      "runtime": "Nodejs18.15",
+      "memorySize": 256,
+      "timeout": 20,
+      "installDependency": true,
+      "ignore": [
+        "node_modules",
+        "node_modules/**/*",
+        "dev-server.js",
+        "README.md",
+        ".git/**/*"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>P0 技术验证</title>
+</head>
+<body>
+<canvas id="c" width="100" height="100"></canvas>
+<input id="photo" type="file" accept="image/*" capture="environment">
+<script>
+window.SPIKE = {
+  idbAvailable: typeof indexedDB !== 'undefined',
+  secureContext: window.isSecureContext,
+  speechAvailable: !!(window.SpeechRecognition || window.webkitSpeechRecognition),
+  fetchAvailable: typeof fetch !== 'undefined'
+};
+
+function openDb() {
+  return new Promise(function(resolve, reject) {
+    var req = indexedDB.open('spike-db', 1);
+    req.onupgradeneeded = function() {
+      var db = req.result;
+      if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+    };
+    req.onsuccess = function() { resolve(req.result); };
+    req.onerror = function() { reject(req.error); };
+  });
+}
+
+window.spikeWrite = function(key, value) {
+  return openDb().then(function(db) {
+    return new Promise(function(resolve, reject) {
+      var tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put(value, key);
+      tx.oncomplete = function() { resolve(true); };
+      tx.onerror = function() { reject(tx.error); };
+    });
+  });
+};
+
+window.spikeRead = function(key) {
+  return openDb().then(function(db) {
+    return new Promise(function(resolve, reject) {
+      var tx = db.transaction('kv', 'readonly');
+      var r = tx.objectStore('kv').get(key);
+      r.onsuccess = function() { resolve(r.result); };
+      r.onerror = function() { reject(r.error); };
+    });
+  });
+};
+
+window.spikeCanvas = function() {
+  var ctx = document.getElementById('c').getContext('2d');
+  ctx.fillStyle = '#f00';
+  ctx.fillRect(0, 0, 50, 50);
+  return ctx.getImageData(10, 10, 1, 1).data[0];
+};
+</script>
+</body>
+</html>

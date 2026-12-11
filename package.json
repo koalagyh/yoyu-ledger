@@ -1,0 +1,21 @@
+{
+  "name": "personal-ledger",
+  "version": "1.0.0",
+  "private": true,
+  "description": "纯本地运行的私人记账应用（浏览器版），双击 index.html 即用",
+  "main": "index.html",
+  "scripts": {
+    "test": "node tests/run-all.js",
+    "spike": "node tests/p0-spike.test.js",
+    "privacy:check": "node scripts/check-privacy.js"
+  },
+  "keywords": [
+    "ledger",
+    "bookkeeping",
+    "offline"
+  ],
+  "license": "ISC",
+  "devDependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}

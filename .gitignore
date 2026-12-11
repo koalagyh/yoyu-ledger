@@ -1,0 +1,44 @@
+# 依赖（仅测试用，运行时零依赖）
+node_modules/
+
+# 系统/编辑器临时文件
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.log
+
+# 本地工作记忆与会话数据（含本机路径，不公开）
+.workbuddy/
+
+# 测试过程产生的临时截图
+preview-*.png
+tmp-*.png
+
+# 个人账单、回单、截图、备份：默认全部不进仓库
+# 只放行 tests/fixtures 下经过脱敏的纯合成样本
+*.xlsx
+*.xls
+*.csv
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.bmp
+*.heic
+*.ofd
+账本备份*.json
+*backup*.json
+!tests/fixtures/*.xlsx
+!tests/fixtures/*.csv
+
+# Android 构建产物（源码进仓库，产物不进）
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+dist/
