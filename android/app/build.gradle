@@ -2,7 +2,28 @@ plugins {
     id 'com.android.application'
 }
 
+// 发布签名从 android/local.properties 读取；该文件与 .jks 都已被 .gitignore 排除，
+// 密钥永远不进仓库。首次打包前按 docs/release-signing.md 配置。
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('local.properties')
+if (keystorePropsFile.exists()) {
+    keystoreProps.load(new FileInputStream(keystorePropsFile))
+}
+def keystorePath = keystoreProps.getProperty('release.keystore.file')
+def keystoreFile = keystorePath ? rootProject.file(keystorePath) : null
+
 android {
+    signingConfigs {
+        release {
+            if (keystoreFile != null && keystoreFile.exists()) {
+                storeFile keystoreFile
+                storePassword keystoreProps.getProperty('release.keystore.password')
+                keyAlias keystoreProps.getProperty('release.keystore.alias', 'yoyu')
+                keyPassword keystoreProps.getProperty('release.keystore.password')
+            }
+        }
+    }
+
     namespace 'cn.yoyu.ledger'
     compileSdk 34
 
@@ -25,8 +46,12 @@ android {
         }
         release {
             minifyEnabled false
-            // 个人自用：发布包先用 debug 证书，方便直接安装；上架前替换成自己的 keystore
-            signingConfig signingConfigs.debug
+            // 必须有正式签名才出包，避免误把 debug 签名的包传上商店
+            if (keystoreFile != null && keystoreFile.exists()) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig null
+            }
         }
     }
 

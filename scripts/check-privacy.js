@@ -27,6 +27,9 @@ const TEXT_EXT = /\.(js|json|md|html|css|txt|xml|gradle|properties|sh|yml|yaml)$
 const BINARY_EXT = /\.(xlsx|xls|csv|pdf|png|jpe?g|webp|gif|bmp|heic|ofd|apk|zip)$/i;
 // 只允许这两份明确脱敏的合成样本；新增样本要先改这里并确认内容全为占位数据
 const FIXTURE_OK = /^tests\/fixtures\/(wechat-bill\.xlsx|alipay-bill\.csv)$/;
+// 商店素材由 scripts/make-store-assets.js 用合成数据生成，APK 图标由同一张图缩放而来，
+// 都不含真实账本截图，明确放行；新增图片默认仍被拦截
+const ASSET_OK = /^(docs\/store\/(shot-0[1-5]-[a-z]+\.png|icon-512\.png)|android\/app\/src\/main\/res\/mipmap-(hdpi|mdpi|xhdpi|xxhdpi|xxxhdpi)\/ic_launcher\.png)$/;
 
 const PHONE = /(?<!\d)1[3-9]\d{9}(?!\d)/g;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
@@ -67,7 +70,7 @@ function main() {
     if (/^(node_modules|dist)\//.test(file)) return;
     if (file === 'package-lock.json') return;
     if (BINARY_EXT.test(file)) {
-      if (!FIXTURE_OK.test(file)) problems.push(file + ' 是账单/图片/压缩包类文件，不能进仓库');
+      if (!FIXTURE_OK.test(file) && !ASSET_OK.test(file)) problems.push(file + ' 是账单/图片/压缩包类文件，不能进仓库');
       return;
     }
     if (!TEXT_EXT.test(file)) return;

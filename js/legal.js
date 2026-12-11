@@ -9,6 +9,15 @@
 })(typeof window !== 'undefined' ? window : null, function () {
   'use strict';
 
+  /* ============================================================
+   * 提审前唯一需要改的地方：填真实可用的联系邮箱。
+   * 改完依次运行：
+   *   node scripts/build-legal.js && node scripts/sync-web.js
+   * App 内条款页、PRIVACY.md / TERMS.md、docs/*.html 会一起更新。
+   * 留空时 build-legal.js 会报警，且商店审核会驳回，务必填。
+   * ============================================================ */
+  var CONTACT_EMAIL = '';
+
   // 单一来源：App 内的条款页、提交商店的 Markdown、可挂域名的 HTML 都由这里生成。
   // 改条款只改这个文件，然后跑 node scripts/build-legal.js。
 
@@ -221,8 +230,7 @@
   return {
     appName: '有余',
     updatedAt: UPDATED,
-    // 上线前必须替换为真实可用的联系邮箱，否则商店审核会驳回
-    contactEmail: '',
+    contactEmail: CONTACT_EMAIL,
     contactNote: '如对本政策或你的数据有疑问，可通过 App 内「我的 → 意见反馈」联系我们，或发送邮件至：',
     privacy: privacy,
     terms: terms

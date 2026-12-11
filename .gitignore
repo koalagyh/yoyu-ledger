@@ -29,6 +29,9 @@ tmp-*.png
 *.bmp
 *.heic
 *.ofd
+# 商店上架素材：合成演示数据生成，可公开
+!docs/store/*.png
+!android/app/src/main/res/mipmap-*/ic_launcher.png
 账本备份*.json
 *backup*.json
 !tests/fixtures/*.xlsx
@@ -39,6 +42,8 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
+*.jks
+*.keystore
 android/.idea/
 *.iml
 dist/
