@@ -23,17 +23,25 @@ function read(p) {
     'app/src/main/java/cn/yoyu/ledger/PayNotificationService.java',
     'app/src/main/java/cn/yoyu/ledger/PendingStore.java',
     'app/src/main/res/values/strings.xml',
-    'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml'
+    'app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
+    'app/src/main/res/mipmap-xxhdpi/ic_launcher.png',
+    'app/src/main/res/mipmap-xhdpi/ic_launcher.png'
   ].forEach(function (f) {
     assert.ok(fs.existsSync(path.join(ANDROID, f)), '缺少 APK 工程文件：' + f);
   });
+  assert.ok(!fs.existsSync(path.join(ANDROID, 'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml')),
+    '上架包用普通 PNG 图标，避免自适应图标被裁成圆角后与商店提交图不一致');
 
   const manifest = read('app/src/main/AndroidManifest.xml');
   assert.ok(/android.service.notification.NotificationListenerService/.test(manifest),
     '清单应注册通知监听服务');
   assert.ok(/BIND_NOTIFICATION_LISTENER_SERVICE/.test(manifest), '通知服务需要绑定权限');
-  assert.ok(/android.permission.RECORD_AUDIO/.test(manifest), '语音输入需要录音权限');
+  assert.ok(!/android.permission.RECORD_AUDIO/.test(manifest), '语音已下线，不应再申请录音权限');
+  assert.ok(!/android.permission.POST_NOTIFICATIONS/.test(manifest), 'App 不推送通知，不应申请通知发送权限');
   assert.ok(/android.permission.CAMERA/.test(manifest), '拍照凭证需要相机权限');
+  const mainJava = read('app/src/main/java/cn/yoyu/ledger/MainActivity.java');
+  assert.ok(!/RECORD_AUDIO/.test(mainJava), 'MainActivity 不应再请求录音权限');
+  assert.ok(!/POST_NOTIFICATIONS/.test(mainJava), 'MainActivity 不应再请求通知发送权限');
 
   // 2) 原生桥方法必须覆盖 js/bridge.js 用到的能力
   const bridgeJava = read('app/src/main/java/cn/yoyu/ledger/LedgerBridge.java');

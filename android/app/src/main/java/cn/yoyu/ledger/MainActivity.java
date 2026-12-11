@@ -124,6 +124,7 @@ public class MainActivity extends Activity {
                     @Override
                     public void run() {
                         boolean needCamera = false;
+<<<<<<< HEAD
                         boolean needAudio = false;
                         for (String r : request.getResources()) {
                             if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) needCamera = true;
@@ -131,6 +132,13 @@ public class MainActivity extends Activity {
                         }
                         boolean ok = (!needCamera || hasPerm(Manifest.permission.CAMERA))
                                 && (!needAudio || hasPerm(Manifest.permission.RECORD_AUDIO));
+=======
+                        for (String r : request.getResources()) {
+                            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) needCamera = true;
+                        }
+                        // 语音输入已下线：音频采集一律拒绝，不给权限弹窗
+                        boolean ok = !needCamera || hasPerm(Manifest.permission.CAMERA);
+>>>>>>> main
                         if (ok) request.grant(request.getResources());
                         else {
                             request.deny();
@@ -179,12 +187,19 @@ public class MainActivity extends Activity {
 
     private void askRuntimePermissions() {
         List<String> need = new ArrayList<>();
+<<<<<<< HEAD
         if (!hasPerm(Manifest.permission.CAMERA)) need.add(Manifest.permission.CAMERA);
         if (!hasPerm(Manifest.permission.RECORD_AUDIO)) need.add(Manifest.permission.RECORD_AUDIO);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && !hasPerm(Manifest.permission.POST_NOTIFICATIONS)) {
             need.add(Manifest.permission.POST_NOTIFICATIONS);
         }
+=======
+        // 上架合规：只申请拍照凭证需要的相机权限。
+        // 麦克风（语音已下线）与通知发送权限（App 不推送通知）都不再申请；
+        // 读取支付通知走系统「通知使用权」，由用户手动开启，不走运行时权限。
+        if (!hasPerm(Manifest.permission.CAMERA)) need.add(Manifest.permission.CAMERA);
+>>>>>>> main
         if (!need.isEmpty()) {
             requestPermissions(need.toArray(new String[0]), REQ_PERM);
         }

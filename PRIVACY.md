@@ -116,7 +116,11 @@ APK 内的文字识别使用 Google ML Kit 的离线中文模型，图片不离�
 
 如对本政策或你的数据有疑问，可通过 App 内「我的 → 意见反馈」联系我们，或发送邮件至：
 
+<<<<<<< HEAD
 - 邮箱：（上线前填写，见 js/legal.js 的 contactEmail）
+=======
+- 邮箱：（提审前在 js/legal.js 顶部 CONTACT_EMAIL 填写真实邮箱）
+>>>>>>> main
 
 ---
 

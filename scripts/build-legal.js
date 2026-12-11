@@ -26,7 +26,11 @@ function sections(doc) {
     p: [legal.contactNote],
     list: [legal.contactEmail
       ? '邮箱：' + legal.contactEmail
+<<<<<<< HEAD
       : '邮箱：（上线前填写，见 js/legal.js 的 contactEmail）']
+=======
+      : '邮箱：（提审前在 js/legal.js 顶部 CONTACT_EMAIL 填写真实邮箱）']
+>>>>>>> main
   });
   return list;
 }
@@ -133,7 +137,11 @@ targets.forEach(function (t) {
 });
 
 if (!legal.contactEmail) {
+<<<<<<< HEAD
   console.warn('! js/legal.js 的 contactEmail 还是空的，提交商店前必须填写真实邮箱');
+=======
+  console.warn('! js/legal.js 顶部的 CONTACT_EMAIL 还是空的，提审前必须填真实邮箱');
+>>>>>>> main
 }
 
 if (check && stale) {
