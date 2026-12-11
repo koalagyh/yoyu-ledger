@@ -8,6 +8,9 @@ desktop.ini
 *.tmp
 *.log
 
+# 本地工作记忆与会话数据（含本机路径，不公开）
+.workbuddy/
+
 # 测试过程产生的临时截图
 preview-*.png
 tmp-*.png
