@@ -63,7 +63,7 @@ const tests = [
   'p59-record-keypad.test.js',
   'p60-nav-back.test.js',
   'p61-router-history.test.js',
-  'p62-home-date-keep.test.js',
+  'p62-home-date-reset.test.js',
   'p63-swipe-nav.test.js',
   'p64-edit-return.test.js',
   'p65-home-swipe-exit.test.js',

@@ -106,7 +106,7 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     assert.strictEqual(await page.evaluate(() => document.querySelectorAll('.mp-mask').length), 0, '点外面应关闭浮层');
     assert.strictEqual(await label(), today.y + ' 年 ' + today.m + ' 月', '关闭浮层不应改变月份');
 
-    // 翻到上个月后切到别的页面再回来，应保留用户翻到的月份，不被重置为今天
+    // 切到别的页面再回来，仍然默认今天（原有规则不能被破坏）
     await page.tap('[data-act="prev"]');
     await page.waitForTimeout(120);
     await page.evaluate(() => App.router.go('accounts'));
@@ -114,7 +114,7 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     await page.evaluate(() => App.nav.back());
     await page.waitForFunction(() => App.router.current() === 'home');
     await page.waitForTimeout(120);
-    assert.strictEqual(await label(), prevY + ' 年 ' + prevM + ' 月', '回首页应保留翻到的月份');
+    assert.strictEqual(await label(), today.y + ' 年 ' + today.m + ' 月', '回首页应回到今天所在月份');
 
     assert.deepStrictEqual(errors, [], '不应有 JS 报错：' + errors.join(' | '));
     console.log('P66 首页翻月与月份选择：通过');

@@ -1,8 +1,9 @@
 /**
  * P68 记账默认值：
  * 1) 新记一笔的账户默认是上一次记账用过的账户，而不是固定现金；
- * 2) 首页日历选中某天后点加号，记账日期默认是那天；
- * 3) 保存后首页仍停留在该天；编辑旧流水不受影响。
+ * 2) 首页日历选中某天后点加号，记账日期默认是那天，保存后首页仍定位那天；
+ * 3) 其他情况（切 tab、从别的 tab 点加号）仍按原规则回今天；
+ * 4) 编辑旧流水不受默认值影响。
  */
 const assert = require('assert');
 const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
@@ -97,9 +98,27 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     }));
     assert.strictEqual(after.tab, 'home', '保存后应回首页');
     assert.ok(after.label.includes(picked), '保存后首页应停留在选中日：' + after.label);
-    assert.strictEqual(after.pickedDate, picked, '首页选中日期应保持');
+    assert.strictEqual(after.pickedDate, picked, '保存回来首页应定位到记账那天');
 
-    // 4) 编辑旧流水时不受默认值影响
+    // 4) 其他情况仍按原规则：切到账户再返回，回到今天
+    await page.evaluate(() => App.router.go('accounts'));
+    await page.waitForTimeout(80);
+    await page.evaluate(() => App.nav.back());
+    await page.waitForTimeout(120);
+    const backLabel = await page.textContent('#day-label');
+    assert.ok(backLabel.includes(today), '切 tab 返回应回到今天：' + backLabel);
+
+    // 5) 从别的 tab 点加号，默认也是今天（不是之前选的日期）
+    await page.evaluate(() => App.router.go('stats'));
+    await page.waitForTimeout(80);
+    await page.tap('[data-tab="add"]');
+    await page.waitForSelector('#f-date');
+    const fromOther = await page.evaluate(() => App.pages.record.getDraft().date);
+    assert.strictEqual(fromOther, today, '从别的 tab 点加号应默认今天：' + fromOther);
+    await page.evaluate(() => document.querySelector('.sheet-mask .sheet-close').click());
+    await page.waitForTimeout(120);
+
+    // 6) 编辑旧流水时不受默认值影响
     await page.evaluate((id) => App.pages.record.openEdit(id), 'p68-old1');
     await page.waitForTimeout(150);
     const edit = await page.evaluate(() => ({

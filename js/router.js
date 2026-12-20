@@ -74,7 +74,15 @@
     var nav = document.getElementById('bottom-nav');
     nav.addEventListener('click', function (e) {
       var btn = e.target.closest('[data-tab]');
-      if (btn) go(btn.getAttribute('data-tab'));
+      if (!btn) return;
+      var tab = btn.getAttribute('data-tab');
+      // 从首页直接点加号：把日历上选中的日期带进记账，记完仍回到那天。
+      // 从别的 tab 点加号不带日期，记账默认今天。
+      if (tab === 'add' && current === 'home' && App.pages.home && App.pages.home.getSelectedDate) {
+        go('add', { date: App.pages.home.getSelectedDate() });
+      } else {
+        go(tab);
+      }
     });
     renderNav();
     go('home');
