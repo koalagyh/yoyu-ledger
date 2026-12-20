@@ -441,7 +441,8 @@
       curYear = d.getFullYear(); curMonth = d.getMonth();
       selectedDate = p.date;
     } else {
-      // 每次从别的页面回到首页，都默认显示今天；只有记账回来带 date 时定位到那天
+      // 只有「选中日历日期后直接点加号」才会把那天带进记账；
+      // 其他情况（切 tab、翻月、返回）都恢复原来的规则：回到今天
       curYear = today.getFullYear(); curMonth = today.getMonth();
       selectedDate = App.util.dateStr(today);
     }
@@ -522,4 +523,7 @@
 
     bindTxGestures(view);
   };
+
+  // 记账页点加号时读取：默认记到用户在日历上选的那天
+  App.pages.home.getSelectedDate = function () { return selectedDate; };
 })(window.App = window.App || {});

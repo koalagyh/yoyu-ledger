@@ -68,7 +68,8 @@ const tests = [
   'p64-edit-return.test.js',
   'p65-home-swipe-exit.test.js',
   'p66-month-switch.test.js',
-  'p67-month-wheel.test.js'
+  'p67-month-wheel.test.js',
+  'p68-record-defaults.test.js'
 ];
 
 let failed = 0;

@@ -129,7 +129,7 @@
     document.body.classList.remove('rec-open');
   }
 
-  function openSheet(editId) {
+  function openSheet(editId, overrides) {
     if (currentSheet && currentSheet.parentNode) currentSheet.remove();
     clearSheet();
     saving = false;
@@ -143,7 +143,10 @@
       draft = Object.assign(emptyDraft(), {}, t);
     } else {
       draft = emptyDraft();
-      var accs = accounts();
+      // 从首页日历选中日带过来的 date 优先，否则 emptyDraft 的今天
+      if (overrides && overrides.date) draft.date = overrides.date;
+      // 默认账户用上一次记账用的那个（recentAccountIds 最前），没有则从常用账户里取
+      var accs = orderedAccounts();
       draft.accountId = accs.length ? accs[0].id : null;
       draft.toAccountId = accs.length > 1 ? accs[1].id : null;
     }
@@ -713,9 +716,10 @@
   }
 
   // 点加号：先把首页铺回底下，弹层关掉后不会留下一张空白页
-  App.pages.add = function (view) {
+  App.pages.add = function (view, params) {
     if (view && App.pages.home) App.pages.home(view, {});
-    openSheet();
+    // 只有从首页日历选了日期直接过来时才带 date；其余入口默认今天
+    openSheet(null, params && params.date ? { date: params.date } : null);
   };
   App.pages.record = App.pages.record || {};
   App.pages.record.openEdit = function (id) { openSheet(id); };
