@@ -1,11 +1,12 @@
 /**
- * P62 首页日期：选中某天后切到别的页面，再回首页应默认显示今天。
+ * P62 首页日期：选中某天后，记账、切 tab、返回都不再把日期重置为今天；
+ * 只有第一次进入还没选过时才是今天。
  */
 const assert = require('assert');
 const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
 
 (async () => {
-  const ctx = await launchPersistent(makeProfile('p62-home-date'));
+  const ctx = await launchPersistent(makeProfile('p62-home-date-keep'));
   try {
     const page = await ctx.newPage();
     const errors = [];
@@ -25,21 +26,21 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
     let label = await page.textContent('#day-label');
     assert.ok(label.includes(picked), '点击后应显示所选日期：' + label);
 
-    // 切到账户再返回
+    // 切到账户再返回：保留所选日期
     await page.evaluate(() => App.router.go('accounts'));
     await page.waitForTimeout(80);
     await page.evaluate(() => App.nav.back());
     await page.waitForFunction(() => App.router.current() === 'home');
     await page.waitForTimeout(80);
     label = await page.textContent('#day-label');
-    assert.ok(label.includes(today), '返回首页应回到今天：期望 ' + today + '，实际 ' + label);
+    assert.ok(label.includes(picked), '切 tab 返回后应保留所选日期：期望 ' + picked + '，实际 ' + label);
     const selected = await page.evaluate(() => {
       const c = document.querySelector('#cal-grid .cal-cell.selected');
       return c ? c.getAttribute('data-date') : null;
     });
-    assert.strictEqual(selected, today, '日历高亮也应回到今天');
+    assert.strictEqual(selected, picked, '日历高亮也应保留');
 
-    // 从统计、记账等页面回来同样重置
+    // 从统计、我的、记账回来同样保留
     for (const tab of ['stats', 'mine', 'add']) {
       await page.evaluate((t) => {
         if (t === 'add') App.pages.add(); else App.router.go(t);
@@ -50,16 +51,15 @@ const { launchPersistent, makeProfile, fileUrl } = require('./helpers/browser');
           const close = m.querySelector('.sheet-close');
           if (close) close.click(); else m.remove();
         });
-        // 走真实返回路径：切换 tab 不记历史，非首页统一回首页
         App.nav.back();
       });
       await page.waitForTimeout(120);
       label = await page.textContent('#day-label');
-      assert.ok(label.includes(today), tab + ' 返回后应显示今天：' + label);
+      assert.ok(label.includes(picked), tab + ' 返回后应保留所选日期：期望 ' + picked + '，实际 ' + label);
     }
 
     assert.deepStrictEqual(errors, [], '不应有 JS 报错：' + errors.join(' | '));
-    console.log('P62 首页日期返回重置：通过');
+    console.log('P62 首页日期保持：通过');
   } finally {
     await ctx.close();
   }

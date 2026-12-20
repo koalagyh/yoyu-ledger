@@ -440,8 +440,9 @@
       var d = App.util.parseDate(p.date);
       curYear = d.getFullYear(); curMonth = d.getMonth();
       selectedDate = p.date;
-    } else {
-      // 每次从别的页面回到首页，都默认显示今天；只有记账回来带 date 时定位到那天
+    } else if (typeof selectedDate === 'undefined') {
+      // 只有第一次进入（还没选过日期）才显示今天；
+      // 之后记账、切 tab、返回都保留用户选的那天，不再被重置
       curYear = today.getFullYear(); curMonth = today.getMonth();
       selectedDate = App.util.dateStr(today);
     }
@@ -522,4 +523,7 @@
 
     bindTxGestures(view);
   };
+
+  // 记账页点加号时读取：默认记到用户在日历上选的那天
+  App.pages.home.getSelectedDate = function () { return selectedDate; };
 })(window.App = window.App || {});

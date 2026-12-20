@@ -68,9 +68,11 @@
   }
 
   function emptyDraft() {
+    // 默认记到首页日历选中的那天；首页没给就用今天
+    var picked = App.pages.home && App.pages.home.getSelectedDate ? App.pages.home.getSelectedDate() : null;
     return {
       type: 'expense', amount: 0, categoryId: null, subCategoryId: null,
-      accountId: null, toAccountId: null, date: App.util.dateStr(), time: App.util.timeStr(),
+      accountId: null, toAccountId: null, date: picked || App.util.dateStr(), time: App.util.timeStr(),
       note: '', loanDirection: 'lend', counterparty: '', loanStatus: 'open',
       photo: null, recurring: null, fromRate: 1, toRate: 1
     };
@@ -143,7 +145,8 @@
       draft = Object.assign(emptyDraft(), {}, t);
     } else {
       draft = emptyDraft();
-      var accs = accounts();
+      // 默认账户用上一次记账用的那个（recentAccountIds 最前），没有则从常用账户里取
+      var accs = orderedAccounts();
       draft.accountId = accs.length ? accs[0].id : null;
       draft.toAccountId = accs.length > 1 ? accs[1].id : null;
     }
